@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f8fafc" />
+  <title>QuickSell POS | Backoffice Portal</title>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- Apply the saved theme before first paint (no flash). Keep in sync with js/theme.js -->
+  <script>
+    (function () {
+      try {
+        var m = localStorage.getItem('qs-theme') || 'light';
+        var dark = m === 'dark' || (m === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
+    })();
+  </script>
+
+  <!-- Core Stylesheets (tokens first) -->
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/components.css" />
+</head>
+<body>
+
+  <!-- ========================================================================= -->
+  <!-- 1. AUTHENTICATION SCREENS (Overlays)                                      -->
+  <!-- ========================================================================= -->
+  <div id="auth-container" class="auth-wrapper hidden">
+    <div class="auth-card">
+      <div class="auth-header">
+        <div class="brand-logo">
+          <i data-lucide="store" class="icon-brand"></i>
+          <h1>QuickSell<span>POS</span></h1>
+        </div>
+        <p id="auth-subtitle">Sign in to access your backoffice terminal</p>
+      </div>
+
+      <!-- Sign In View -->
+      <form id="form-login" class="auth-form">
+        <div class="form-group">
+          <label for="login-email">Email Address</label>
+          <div class="input-icon-wrap">
+            <i data-lucide="mail"></i>
+            <input type="email" id="login-email" required placeholder="name@company.com" autocomplete="email" />
+          </div>
+        </div>
+        <div class="form-group">
+          <div class="label-row">
+            <label for="login-password">Password</label>
+            <a href="#" id="link-goto-forgot" class="text-link">Forgot password?</a>
+          </div>
+          <div class="input-icon-wrap">
+            <i data-lucide="lock"></i>
+            <input type="password" id="login-password" required placeholder="••••••••" autocomplete="current-password" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Sign In</button>
+        <p class="auth-switch">Don't have an account? <a href="#" id="link-goto-register">Create one</a></p>
+      </form>
+
+      <!-- Registration View -->
+      <form id="form-register" class="auth-form hidden">
+        <div class="form-group">
+          <label for="reg-fullname">Owner / Full Name</label>
+          <div class="input-icon-wrap">
+            <i data-lucide="user"></i>
+            <input type="text" id="reg-fullname" placeholder="e.g. David Kasimilu" required autocomplete="name" />
+          </div>
+        </div>
+
+        <div class="form-row" style="display:flex; gap:12px;">
+          <div class="form-group" style="flex:1;">
+            <label for="reg-business-name">Business Name</label>
+            <div class="input-icon-wrap">
+              <i data-lucide="store"></i>
+              <input type="text" id="reg-business-name" placeholder="Store or Company name" required />
+            </div>
+          </div>
+          <div class="form-group" style="flex:1;">
+            <label for="reg-business-type">Business Type</label>
+            <select id="reg-business-type" required>
+              <option value="retail">Retail Store</option>
+              <option value="supermarket">Supermarket / Grocery</option>
+              <option value="restaurant">Restaurant / Fast Food</option>
+              <option value="cafe">Cafe / Bakery</option>
+              <option value="pharmacy">Chemist / Pharmacy</option>
+              <option value="electronics">Electronics / Hardware</option>
+              <option value="services">Services / Salon</option>
+              <option value="other">Other Business</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row" style="display:flex; gap:12px;">
+          <div class="form-group" style="flex:1;">
+            <label for="reg-phone">Phone Number</label>
+            <div class="input-icon-wrap">
+              <i data-lucide="phone"></i>
+              <input type="tel" id="reg-phone" placeholder="e.g. +254 7..." required autocomplete="tel" />
+            </div>
+          </div>
+          <div class="form-group" style="flex:1;">
+            <label for="reg-country">Country</label>
+            <select id="reg-country" required>
+              <option value="Kenya" selected>Kenya</option>
+              <option value="Tanzania">Tanzania</option>
+              <option value="Uganda">Uganda</option>
+              <option value="Rwanda">Rwanda</option>
+              <option value="Nigeria">Nigeria</option>
+              <option value="South Africa">South Africa</option>
+              <option value="United Kingdom">United Kingdom</option>
+              <option value="United States">United States</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="reg-email">Account Email</label>
+          <div class="input-icon-wrap">
+            <i data-lucide="mail"></i>
+            <input type="email" id="reg-email" placeholder="name@business.com" required autocomplete="email" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="reg-password">Security Password</label>
+          <div class="input-icon-wrap">
+            <i data-lucide="lock"></i>
+            <input type="password" id="reg-password" placeholder="Min. 8 characters" required autocomplete="new-password" minlength="8" />
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">
+          Register Store & Send OTP
+        </button>
+
+        <p class="auth-switch">
+          Already registered? 
+          <a href="#" class="text-link" id="link-goto-login-1">Sign in</a>
+        </p>
+      </form>
+
+      <!-- OTP Verification View (8 Digits) -->
+      <form id="form-otp" class="auth-form hidden">
+        <div class="otp-notice">
+          <i data-lucide="shield-check" class="text-teal"></i>
+          <p>We've sent an 8-digit code to <strong id="otp-target-email"></strong></p>
+        </div>
+        <div class="form-group">
+          <label for="otp-code">Enter 8-Digit OTP</label>
+          <input type="text" id="otp-code" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" 
+                 class="otp-input" placeholder="00000000" required />
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Verify Code</button>
+        <button type="button" id="btn-cancel-otp" class="btn btn-outline btn-block mt-2">Back</button>
+      </form>
+
+      <!-- Forgot Password View -->
+      <form id="form-forgot" class="auth-form hidden">
+        <div class="form-group">
+          <label for="forgot-email">Account Email</label>
+          <div class="input-icon-wrap">
+            <i data-lucide="mail"></i>
+            <input type="email" id="forgot-email" required placeholder="name@company.com" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Send Reset Code</button>
+        <p class="auth-switch"><a href="#" id="link-goto-login-2">Return to login</a></p>
+      </form>
+
+      <!-- New Password Reset View (8 Digits OTP) -->
+      <form id="form-reset-password" class="auth-form hidden">
+        <div class="form-group">
+          <label for="reset-otp">8-Digit Code</label>
+          <input type="text" id="reset-otp" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" class="otp-input" placeholder="00000000" required />
+        </div>
+        <div class="form-group">
+          <label for="reset-new-password">New Password</label>
+          <div class="input-icon-wrap">
+            <i data-lucide="lock"></i>
+            <input type="password" id="reset-new-password" required minlength="8" placeholder="New secure password" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Set New Password</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ========================================================================= -->
+  <!-- 2. MAIN APPLICATION WORKSPACE                                             -->
+  <!-- ========================================================================= -->
+  <div id="app-container" class="app-shell">
+    
+    <!-- Navigation, all rendered by js/nav.js from its NAV config:
+         rail (always-visible icons) | drawer (full labelled menu, from the burger) | flyout (floating list for one icon) -->
+    <aside class="sidebar" id="main-sidebar" aria-label="Quick navigation"></aside>
+    <aside class="nav-drawer" id="sb-drawer" aria-label="Main menu"></aside>
+    <div class="nav-flyout hidden" id="sb-flyout" role="menu"></div>
+    <div id="sb-backdrop" class="sb-backdrop hidden"></div>
+
+    <!-- App Body -->
+    <div class="main-content">
+      
+      <!-- Top bar: nav toggle, "Section / Page" title (the one page title), search, account avatar (far right) -->
+      <header class="top-bar">
+        <div class="top-bar-left">
+          <button class="sidebar-toggle" id="btn-toggle-sidebar" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="sb-drawer">
+            <i data-lucide="menu"></i>
+          </button>
+          <div class="crumb">
+            <span class="crumb-section" id="current-view-section"></span>
+            <span class="crumb-sep" aria-hidden="true">/</span>
+            <h2 id="current-view-title">Dashboard</h2>
+          </div>
+        </div>
+
+        <div class="top-bar-right">
+          <button type="button" class="top-avatar-btn" id="btn-top-search" aria-label="Search" title="Search (Ctrl+K)">
+            <i data-lucide="search"></i>
+          </button>
+          <div class="top-bar-account" id="top-bar-account"></div>
+        </div>
+      </header>
+
+      <!-- View Injection Container -->
+      <main id="app-viewport" class="viewport-area"></main>
+    </div>
+  </div>
+
+  <!-- Profile Settings Drawer -->
+  <aside id="drawer-profile" class="drawer-panel hidden">
+    <div class="drawer-content">
+      <div class="drawer-header">
+        <h3>User Profile & Preferences</h3>
+        <button class="btn-icon" id="btn-close-profile" title="Close Panel">
+          <i data-lucide="x"></i>
+        </button>
+      </div>
+
+      <form id="form-profile-update" class="drawer-form">
+        <div class="form-section">
+          <h4>Account Details</h4>
+          <div class="form-group">
+            <label for="profile-email">Email Address</label>
+            <input type="email" id="profile-email" readonly class="input-disabled" />
+          </div>
+          <div class="form-group">
+            <label for="profile-fullname">Full Name</label>
+            <input type="text" id="profile-fullname" required />
+          </div>
+        </div>
+
+        <div class="form-section">
+          <h4>Regional & Currency Setup</h4>
+          
+          <div class="form-row" style="display:flex; gap:12px;">
+            <div class="form-group" style="flex:1;">
+              <label for="profile-country">Country</label>
+              <select id="profile-country" required>
+                <option value="Kenya">Kenya</option>
+                <option value="Tanzania">Tanzania</option>
+                <option value="Uganda">Uganda</option>
+                <option value="Rwanda">Rwanda</option>
+                <option value="Nigeria">Nigeria</option>
+                <option value="South Africa">South Africa</option>
+                <option value="United Kingdom">United Kingdom</option>
+                <option value="United States">United States</option>
+              </select>
+            </div>
+
+            <div class="form-group" style="flex:1;">
+              <label for="profile-phone-code">Phone Country Code</label>
+              <input type="text" id="profile-phone-code" placeholder="+254" required pattern="\+[0-9]{1,4}" title="Use the format +254" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="profile-phone">Phone Number</label>
+            <input type="tel" id="profile-phone" placeholder="712345678" inputmode="numeric" pattern="[0-9 ]{6,15}" title="Digits only, without the country code" />
+          </div>
+
+          <div class="form-group">
+            <label for="profile-currency">Store Currency</label>
+            <select id="profile-currency" required>
+              <option value="KES">KES - Kenyan Shilling</option>
+              <option value="TZS">TZS - Tanzanian Shilling</option>
+              <option value="UGX">UGX - Ugandan Shilling</option>
+              <option value="RWF">RWF - Rwandan Franc</option>
+              <option value="NGN">NGN - Nigerian Naira</option>
+              <option value="ZAR">ZAR - South African Rand</option>
+              <option value="GBP">GBP - British Pound</option>
+              <option value="USD">USD - US Dollar</option>
+            </select>
+            <small id="profile-currency-hint" style="display:block; margin-top:6px; color:var(--text-muted);"></small>
+          </div>
+
+          <div class="form-group">
+            <label for="profile-timezone">Timezone</label>
+            <select id="profile-timezone">
+              <option value="Africa/Nairobi" selected>Africa/Nairobi (UTC+3)</option>
+              <option value="Africa/Dar_es_Salaam">Africa/Dar_es_Salaam (UTC+3)</option>
+              <option value="Africa/Kampala">Africa/Kampala (UTC+3)</option>
+              <option value="UTC">UTC Universal Time</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-section">
+          <h4>Security</h4>
+          <div class="form-group">
+            <label for="profile-new-password">Change Password</label>
+            <input type="password" id="profile-new-password" minlength="8" placeholder="Enter new password (min. 8 chars)" />
+          </div>
+        </div>
+
+        <div class="drawer-actions">
+          <button type="submit" class="btn btn-primary btn-block">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </aside>
+
+  <!-- Global Containers -->
+  <div id="global-modal" class="modal-backdrop hidden"></div>
+  <div id="toast-container" class="toast-stack"></div>
+
+  <!-- Bootstrapping -->
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
