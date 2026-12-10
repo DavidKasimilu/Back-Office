@@ -822,8 +822,10 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   }
 
   async function renderProductWiseReceipts(target, chartTarget) {
-    let query = supabase.from('order_items').select('product_name, quantity, unit_price, total, orders!inner(receipt_no, created_at)').order('id', { ascending: false });
+    let query = supabase.from('order_items').select('product_name, quantity, unit_price, total, orders!inner(receipt_no, created_at, shop_id)').order('id', { ascending: false });
     query = query.eq('orders.shop_id', globalState.activeShopId || NIL_UUID);
+    if (dateStart) query = query.gte('orders.created_at', startOfDayISO(dateStart));
+    if (dateEnd) query = query.lte('orders.created_at', endOfDayISO(dateEnd));
 
     const { data, error } = await query;
     if (error) {
@@ -884,6 +886,8 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
     // FIXED: Deleted by profiles relation
     let query = supabase.from('orders').select('*, deleted_by_user:profiles!orders_deleted_by_fkey(full_name, email)').eq('is_deleted', true).order('deleted_at', { ascending: false });
     query = scoped(query);
+    if (dateStart) query = query.gte('deleted_at', startOfDayISO(dateStart));
+    if (dateEnd) query = query.lte('deleted_at', endOfDayISO(dateEnd));
 
     const { data, error } = await query;
     if (error) {
@@ -952,6 +956,8 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   async function renderProductWiseTax(target, chartTarget) {
     let query = supabase.from('order_items').select('product_name, tax_rate, total, orders!inner(shop_id, created_at, is_deleted)').eq('orders.is_deleted', false);
     query = query.eq('orders.shop_id', globalState.activeShopId || NIL_UUID);
+    if (dateStart) query = query.gte('orders.created_at', startOfDayISO(dateStart));
+    if (dateEnd) query = query.lte('orders.created_at', endOfDayISO(dateEnd));
 
     const { data, error } = await query;
     if (error) {
@@ -1021,34 +1027,64 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   }
 
   async function renderSalesByModifiers(target, chartTarget) {
-    target.innerHTML = emptyState({ icon: 'inbox', title: `No modifier item orders recorded in selected period.` });
+    currentReportData = [];
+    currentReportColumns = [];
+    // There is no order <-> modifier linkage in the schema yet (order_items has no modifier
+    // reference, and there's no order_item_modifiers table) - so this can't be computed from real
+    // data. Say so plainly instead of implying zero modifier sales happened in the period.
+    target.innerHTML = emptyState({
+      icon: 'puzzle',
+      title: 'Not available yet',
+      text: 'Sales can\'t be broken down by modifier until orders record which modifiers were applied to each item - that link doesn\'t exist in the data yet.',
+    });
   }
 
   async function renderAuxiliaryStaffSales(target, chartTarget) {
-    let query = supabase.from('orders').select('*, auxiliary_staff(full_name)').not('auxiliary_staff_id', 'is', null);
-    query = applyBaseOrderFilters(query);
+    // Sales attributed to the service staff who worked them (e.g. a stylist), separate from the
+    // cashier who rang them up - recorded in staff_commission_logs, not on the order itself.
+    let query = supabase.from('staff_commission_logs').select('staff_id, sale_amount, created_at');
+    query = scoped(query);
+    if (dateStart) query = query.gte('created_at', startOfDayISO(dateStart));
+    if (dateEnd) query = query.lte('created_at', endOfDayISO(dateEnd));
 
-    const { data, error } = await query;
+    const { data: logs, error } = await query;
     if (error) {
-      target.innerHTML = emptyState({ icon: 'inbox', title: `No sales mapped to auxiliary staff for this range.` });
+      target.innerHTML = errorState(error.message);
       return;
     }
 
-    currentReportData = data || [];
+    const staffIds = [...new Set((logs || []).map((l) => l.staff_id).filter(Boolean))];
+    let namesById = {};
+    if (staffIds.length) {
+      const { data: staff } = await supabase.from('store_staff').select('id, full_name').in('id', staffIds);
+      namesById = Object.fromEntries((staff || []).map((s) => [s.id, s.full_name]));
+    }
+
+    const byStaff = {};
+    (logs || []).forEach((l) => {
+      const row = (byStaff[l.staff_id] ||= { staffId: l.staff_id, name: namesById[l.staff_id] || 'Unassigned', entries: 0, total: 0 });
+      row.entries += 1;
+      row.total += Number(l.sale_amount || 0);
+    });
+    const rows = Object.values(byStaff).sort((a, b) => b.total - a.total);
+
+    currentReportData = rows;
     currentReportColumns = [
-      { label: 'Auxiliary Staff', key: 'auxiliary_staff' },
-      { label: 'Receipt #', key: 'receipt_no' },
-      { label: 'Billed Amount', key: 'total' }
+      { label: 'Staff', key: 'name' },
+      { label: 'Receipts', key: 'entries' },
+      { label: 'Attributed Sales', key: 'total' },
     ];
+
+    PieChart.render(chartTarget, rows.map((r) => ({ label: r.name, value: r.total })), { title: 'Attributed Sales by Staff', currency });
 
     renderDataTable({
       targetId: 'sales-table-content',
       columns: [
-        { label: 'Auxiliary Staff', key: 'auxiliary_staff', render: (a) => `<strong>${a?.full_name || 'Staff'}</strong>` },
-        { label: 'Receipt #', key: 'receipt_no' },
-        { label: 'Amount Billed', key: 'total', render: (v) => `${Number(v).toLocaleString()} ${currency}` },
+        { label: 'Staff', key: 'name', render: (v) => `<strong>${v}</strong>` },
+        { label: 'Receipts', key: 'entries' },
+        { label: 'Attributed Sales', key: 'total', render: (v) => `${Number(v).toLocaleString()} ${currency}` },
       ],
-      data: data || [],
+      data: rows,
     });
   }
 
@@ -1087,6 +1123,8 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
     // FIXED: Explicit profile foreign key
     let query = supabase.from('deleted_order_items').select('*, removed_by_user:profiles!deleted_order_items_removed_by_fkey(full_name, email)').order('created_at', { ascending: false });
     query = scoped(query);
+    if (dateStart) query = query.gte('created_at', startOfDayISO(dateStart));
+    if (dateEnd) query = query.lte('created_at', endOfDayISO(dateEnd));
 
     const { data, error } = await query;
     if (error) {
@@ -1118,6 +1156,8 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   async function renderRefundAndCreditNotes(target, chartTarget) {
     let query = supabase.from('debtor_settlements').select('*, customers(name)').order('created_at', { ascending: false });
     query = scoped(query);
+    if (dateStart) query = query.gte('created_at', startOfDayISO(dateStart));
+    if (dateEnd) query = query.lte('created_at', endOfDayISO(dateEnd));
 
     const { data, error } = await query;
     if (error) {

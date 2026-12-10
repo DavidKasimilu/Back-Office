@@ -1645,30 +1645,16 @@ input:focus, select:focus, textarea:focus {
 .st-card.st-readonly .qs-switch { pointer-events: none; opacity: 0.55; }
 
 /* ==========================================================================
-   Shift details (full page)
+   Shift report (modal) - see js/views/shifts.js openShiftReportModal()
    ========================================================================== */
-.shift-page { max-width: 1320px; }
-.shift-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
-.shift-head h3 { margin: 0; font-size: 1.25rem; font-weight: 600; }
-.shift-when { font-size: 0.85rem; font-weight: 400; color: var(--text-muted); margin-left: 8px; }
-.shift-head-actions { margin-left: auto; display: flex; gap: 8px; }
-.shift-back { display: inline-flex; align-items: center; gap: 6px; }
-.shift-grid { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 16px; align-items: start; }
-.shift-side { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.shift-card { padding: 16px 18px; }
-.shift-card h4 { margin: 0 0 10px; font-size: 0.95rem; }
 .shift-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border-subtle); font-size: 0.9rem; }
 .shift-row > span:first-child { color: var(--text-muted); }
 .shift-row > span:last-child { text-align: right; }
-.shift-receipt { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 8px; margin: 0 -8px; border-bottom: 1px solid var(--border-subtle); cursor: pointer; border-radius: 6px; font-size: 0.875rem; }
-.shift-receipt:hover { background: var(--teal-50); }
-.shift-sub { font-size: 0.75rem; color: var(--text-muted); }
 .shift-empty { padding: 12px 0; color: var(--text-muted); margin: 0; font-size: 0.875rem; }
 .shift-report .shift-row { border-bottom: none; padding: 5px 0; }
 .rcpt-h4-report { font-size: var(--text-sm); font-weight: 700; color: var(--primary-text); margin: var(--space-4) 0 4px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 4px; }
 .rcpt-h4-report:first-of-type { margin-top: var(--space-3); }
 .variance-flag { width: 14px; height: 14px; vertical-align: -2px; margin-left: 2px; }
-@media (max-width: 960px) { .shift-grid { grid-template-columns: 1fr; } }
 
 
 /* ==========================================================================

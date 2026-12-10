@@ -632,8 +632,10 @@ svg.lucide, i[data-lucide] {
 @media (max-width: 768px) {
   :root { --drawer-width: 100vw; }
 
-  .top-bar-left, .top-bar-right { width: 100%; }
-  .top-bar-right { justify-content: space-between; }
+  /* Keep search + avatar pinned top-right, on the same row as the title (never wrapping below it);
+     the title truncates instead to make room. */
+  .top-bar-left { flex: 1 1 auto; min-width: 0; }
+  .top-bar-right { flex: 0 0 auto; width: auto; flex-wrap: nowrap; }
   .crumb-section { display: none; }
   .crumb-sep { display: none; }
 

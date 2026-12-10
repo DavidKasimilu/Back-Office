@@ -5,22 +5,33 @@ import { renderDataTable } from '../components/DataTable.js';
 import { Toast } from '../components/Toast.js';
 import { Modal } from '../components/Modal.js';
 import { scoped } from '../tenant.js';
-import { listToolbar, pager, esc, qtyFmt, money, dayStartISO, dayEndISO } from '../components/DocPage.js';
+import { listToolbar, pager, esc, qtyFmt, dayStartISO, dayEndISO } from '../components/DocPage.js';
 
 export async function mount(container, _tab, _query, cleanHash) {   // the router passes (container, tab, query, route hash)
   const currency = globalState.preferences?.currency || 'KES';
-  // each menu entry opens its own tab; entries without a dedicated tab open Valuation
-  const TAB_BY_ROUTE = { '#inventory-history-report': 'movements', '#inventory-expiry-report': 'expiry' };
-  let activeTab = TAB_BY_ROUTE[cleanHash] || 'valuation'; // 'valuation' | 'expiry' | 'reorder' | 'movements'
+  // Every Inventory > Reports nav entry maps to its own tab here, so each opens the right report.
+  const TAB_BY_ROUTE = {
+    '#inventory-history-report': 'history',
+    '#inventory-expiry-report': 'expiry',
+    '#inventory-valuation-report': 'valuation',
+    '#inventory-summary-report': 'summary',
+    '#backdate-inventory-report': 'backdated',
+    '#supplier-credit-settlements-report': 'supplier-settlements',
+  };
+  let activeTab = TAB_BY_ROUTE[cleanHash] || 'valuation';
   let movementsToolbar = null;
+  let settlementsToolbar = null;
   let unsubs = [];
 
   container.innerHTML = `
     <div class="tabs">
       <button class="tab active" data-report-tab="valuation">Valuation</button>
+      <button class="tab" data-report-tab="summary">Summary</button>
       <button class="tab" data-report-tab="expiry">Expiry</button>
       <button class="tab" data-report-tab="reorder">Low stock</button>
-      <button class="tab" data-report-tab="movements">Movements</button>
+      <button class="tab" data-report-tab="history">History</button>
+      <button class="tab" data-report-tab="backdated">Backdated</button>
+      <button class="tab" data-report-tab="supplier-settlements">Supplier credit settlements</button>
       <div class="tabs-actions" id="report-actions"></div>
     </div>
 
@@ -52,10 +63,13 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
     if (!area) return;
     area.innerHTML = `
       <button class="btn btn-outline" id="btn-print-report"><i data-lucide="printer"></i> Print</button>
-      ${activeTab === 'expiry' ? '<button class="btn btn-primary" id="btn-add-batch"><i data-lucide="calendar-plus"></i> Add expiry batch</button>' : ''}`;
+      ${activeTab === 'expiry' ? '<button class="btn btn-primary" id="btn-add-batch"><i data-lucide="calendar-plus"></i> Add expiry batch</button>' : ''}
+      ${activeTab === 'supplier-settlements' ? '<button class="btn btn-primary" id="btn-goto-supplier-credit"><i data-lucide="credit-card"></i> Record a payment</button>' : ''}`;
     document.getElementById('btn-print-report').onclick = () => window.print();
     const add = document.getElementById('btn-add-batch');
     if (add) add.onclick = () => openBatchModal();
+    const gotoCredit = document.getElementById('btn-goto-supplier-credit');
+    if (gotoCredit) gotoCredit.onclick = () => { window.location.hash = '#supplier-credit-management'; };
   }
 
   // Bind tab switching
@@ -74,16 +88,22 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
 
     tableArea.innerHTML = loadingState('Loading report…');
     renderActions();
-    document.getElementById('inventory-kpis')?.classList.toggle('hidden', activeTab !== 'valuation');
+    document.getElementById('inventory-kpis')?.classList.toggle('hidden', !['valuation', 'summary'].includes(activeTab));
 
     if (activeTab === 'valuation') {
       await renderValuationReport(tableArea);
+    } else if (activeTab === 'summary') {
+      await renderSummaryReport(tableArea);
     } else if (activeTab === 'expiry') {
       await renderExpiryReport(tableArea);
     } else if (activeTab === 'reorder') {
       await renderReorderReport(tableArea);
-    } else if (activeTab === 'movements') {
+    } else if (activeTab === 'history') {
       await renderMovementsReport(tableArea);
+    } else if (activeTab === 'backdated') {
+      await renderBackdatedReport(tableArea);
+    } else if (activeTab === 'supplier-settlements') {
+      await renderSupplierSettlementsReport(tableArea);
     }
 
     if (window.lucide) window.lucide.createIcons({ root: container });
@@ -159,6 +179,68 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
         },
       ],
       data: reportData,
+    });
+  }
+
+  // =========================================================================
+  // 1b. Summary - the same stock, rolled up by category (Valuation is per-product)
+  // =========================================================================
+  async function renderSummaryReport(target) {
+    let query = supabase
+      .from('inventory')
+      .select('quantity_on_hand, products(retail_price, cost_price, categories(name))')
+      .eq('shop_id', globalState.activeShopId);
+
+    const { data: items, error } = await query;
+    if (error) {
+      target.innerHTML = errorState(`${error.message}`);
+      return;
+    }
+
+    let grandRetail = 0;
+    let grandCost = 0;
+    const byCategory = {};
+    (items || []).forEach((i) => {
+      const qty = Number(i.quantity_on_hand || 0);
+      const retail = qty * Number(i.products?.retail_price || 0);
+      const cost = qty * Number(i.products?.cost_price || 0);
+      const cat = i.products?.categories?.name || 'Uncategorized';
+      const row = (byCategory[cat] ||= { category: cat, sku_count: 0, qty: 0, total_cost: 0, total_retail: 0 });
+      row.sku_count += 1;
+      row.qty += qty;
+      row.total_cost += cost;
+      row.total_retail += retail;
+      grandRetail += retail;
+      grandCost += cost;
+    });
+    const rows = Object.values(byCategory)
+      .map((r) => ({ ...r, potential_profit: r.total_retail - r.total_cost, margin_pct: r.total_retail > 0 ? Math.round(((r.total_retail - r.total_cost) / r.total_retail) * 100) : 0 }))
+      .sort((a, b) => b.total_retail - a.total_retail);
+
+    const kpiRetail = document.getElementById('kpi-total-retail');
+    const kpiCost = document.getElementById('kpi-total-cost');
+    const kpiMargin = document.getElementById('kpi-total-margin');
+    if (kpiRetail) kpiRetail.textContent = `${grandRetail.toLocaleString()} ${currency}`;
+    if (kpiCost) kpiCost.textContent = `${grandCost.toLocaleString()} ${currency}`;
+    if (kpiMargin) kpiMargin.textContent = `${(grandRetail - grandCost).toLocaleString()} ${currency}`;
+    const kpiPct = document.getElementById('kpi-margin-pct');
+    if (kpiPct) kpiPct.textContent = `Estimated margin: ${grandRetail > 0 ? Math.round(((grandRetail - grandCost) / grandRetail) * 100) : 0}%`;
+
+    renderDataTable({
+      targetId: 'inventory-report-table-content',
+      showDefaultAction: false,
+      columns: [
+        { label: 'Category', key: 'category', render: (v) => `<strong>${esc(v)}</strong>` },
+        { label: 'SKUs', key: 'sku_count' },
+        { label: 'Stock On Hand', key: 'qty' },
+        { label: 'Total Asset Cost', key: 'total_cost', render: (v) => `${v.toLocaleString()} ${currency}` },
+        { label: 'Total Sales Value', key: 'total_retail', render: (v) => `<strong class="num-primary">${v.toLocaleString()} ${currency}</strong>` },
+        {
+          label: 'Potential Margin', key: 'potential_profit',
+          render: (m, row) => `<span class="${m < 0 ? 'num-danger' : 'num-primary'} fw-semibold">${m > 0 ? '+' : ''}${m.toLocaleString()} ${currency} (${row.margin_pct}%)</span>`,
+        },
+      ],
+      data: rows,
     });
   }
 
@@ -287,6 +369,105 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
   }
 
   // =========================================================================
+  // 3b. Backdated stock - what was on hand at the end of a past day, reconstructed from the
+  // inventory ledger (each movement's own balance_after is a running total, so the last movement
+  // at or before that day's end is that day's closing stock - no movements yet means 0 on hand).
+  // =========================================================================
+  async function renderBackdatedReport(target) {
+    const shop = globalState.activeShopId;
+    const today = new Date().toISOString().slice(0, 10);
+    target.innerHTML = `
+      <div class="doc-toolbar">
+        <div class="form-group"><label>As of date</label><input type="date" id="bd-date" value="${esc(today)}" max="${esc(today)}" /></div>
+        <button type="button" class="btn btn-primary btn-sm" id="bd-run">Run</button>
+      </div>
+      <div id="bd-table"></div>
+    `;
+
+    async function run() {
+      const asOf = target.querySelector('#bd-date').value;
+      const tableEl = target.querySelector('#bd-table');
+      if (!asOf) return;
+      tableEl.innerHTML = loadingState('Reconstructing stock levels...');
+
+      const cutoff = dayEndISO(asOf);
+      const { data: products, error: pErr } = await supabase.from('products').select('id, name').eq('shop_id', shop).is('deleted_at', null).order('name').limit(500);
+      if (pErr) { tableEl.innerHTML = errorState(pErr.message); return; }
+
+      // The last ledger row at/before the cutoff, per product - one query per product keeps this
+      // correct without needing a window function the client can't express through PostgREST.
+      const results = await Promise.all((products || []).map(async (p) => {
+        const { data } = await supabase.from('inventory_transactions')
+          .select('balance_after').eq('shop_id', shop).eq('product_id', p.id)
+          .lte('created_at', cutoff).order('created_at', { ascending: false }).limit(1).maybeSingle();
+        return { product_name: p.name, stock_as_of: data ? Number(data.balance_after || 0) : 0, has_history: !!data };
+      }));
+
+      renderDataTable({
+        targetId: 'bd-table',
+        showDefaultAction: false,
+        columns: [
+          { label: 'Product', key: 'product_name', render: (v) => `<strong>${esc(v)}</strong>` },
+          {
+            label: `Stock as of ${esc(asOf)}`, key: 'stock_as_of', align: 'right',
+            render: (v, row) => (row.has_history ? `<strong>${qtyFmt(v)}</strong>` : '<span class="text-muted">No movement by this date</span>'),
+          },
+        ],
+        data: results.filter((r) => r.has_history).sort((a, b) => a.product_name.localeCompare(b.product_name)),
+      });
+      if ((products || []).length >= 500) tableEl.insertAdjacentHTML('beforeend', '<p class="shift-sub pt-2">Showing the first 500 products.</p>');
+    }
+
+    target.querySelector('#bd-run').onclick = run;
+    await run();
+  }
+
+  // =========================================================================
+  // 3c. Supplier credit settlements - payments made against what the shop owes its suppliers
+  // =========================================================================
+  async function renderSupplierSettlementsReport(target) {
+    if (settlementsToolbar) { settlementsToolbar.destroy(); settlementsToolbar = null; }
+    target.innerHTML = `<div id="sc-toolbar"></div><div id="sc-table"></div>`;
+
+    settlementsToolbar = listToolbar(target.querySelector('#sc-toolbar'), {
+      searchPlaceholder: 'Supplier name',
+      onChange: () => load(),
+    });
+
+    async function load() {
+      const f = settlementsToolbar.getValues();
+      const tableEl = target.querySelector('#sc-table');
+      tableEl.innerHTML = loadingState('Loading...');
+
+      let query = supabase.from('supplier_credit_settlements')
+        .select('*, suppliers!inner(name), profiles(full_name)')
+        .order('created_at', { ascending: false });
+      query = scoped(query);
+      if (f.search) query = query.ilike('suppliers.name', `%${f.search.replace(/[%,()*]/g, ' ').trim()}%`);
+      if (f.from) query = query.gte('created_at', dayStartISO(f.from));
+      if (f.to) query = query.lte('created_at', dayEndISO(f.to));
+
+      const { data: settlements, error } = await query;
+      if (error) { tableEl.innerHTML = errorState(error.message); return; }
+
+      renderDataTable({
+        targetId: 'sc-table',
+        showDefaultAction: false,
+        columns: [
+          { label: 'Supplier', key: 'suppliers', render: (s) => `<strong>${esc(s?.name || 'Supplier')}</strong>` },
+          { label: 'Amount Paid', key: 'amount_paid', render: (v) => `<span class="fw-bold num-primary">${Number(v).toLocaleString()} ${currency}</span>` },
+          { label: 'Payment Channel', key: 'payment_method', render: (m) => `<span class="badge">${esc((m || 'bank_transfer').toUpperCase())}</span>` },
+          { label: 'Reference Code', key: 'reference_no', render: (ref) => (ref ? `<code>${esc(ref)}</code>` : '-') },
+          { label: 'Paid By', key: 'profiles', render: (p) => esc(p?.full_name || 'Staff') },
+          { label: 'Date Paid', key: 'created_at', render: (d) => new Date(d).toLocaleString() },
+        ],
+        data: settlements || [],
+      });
+    }
+    await load();
+  }
+
+  // =========================================================================
   // 4. Expiry tracking (moved here from Available inventory)
   // =========================================================================
   async function renderExpiryReport(target) {
@@ -393,6 +574,7 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
   return () => {
     unsubs.forEach((unsub) => unsub && unsub());
     if (movementsToolbar) movementsToolbar.destroy();
+    if (settlementsToolbar) settlementsToolbar.destroy();
   };
 }
 
