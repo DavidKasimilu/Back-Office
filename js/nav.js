@@ -281,8 +281,8 @@ const userMenuHtml = () => `
       <button type="button" data-theme-set="system" aria-label="System" title="System">${icon('monitor')}</button>
     </div>
   </div>
-  <button type="button" class="um-item" id="btn-open-profile" role="menuitem">${icon('circle-user-round')}<span>Profile &amp; preferences</span></button>
-  <div class="um-divider"></div>
+  <button type="button" class="um-item hidden" id="btn-open-profile" data-um-admin-only role="menuitem">${icon('circle-user-round')}<span>Profile &amp; preferences</span></button>
+  <div class="um-divider hidden" data-um-admin-only></div>
   <button type="button" class="um-item um-danger" id="btn-logout" role="menuitem">${icon('log-out')}<span>Sign out</span></button>`;
 
 // ---------------------------------------------------------------------------
@@ -441,6 +441,9 @@ function updateUser(state) {
   document.querySelectorAll('[data-um-role]').forEach((e) => { e.textContent = role ? role.charAt(0).toUpperCase() + role.slice(1) : ''; });
   document.querySelectorAll('[data-um-shop]').forEach((e) => { e.textContent = shopName; });
   document.querySelectorAll('[data-um-avatar]').forEach((e) => { e.textContent = (name.trim()[0] || '?').toUpperCase(); });
+  // Profile & preferences: business owner / administrators only. Hidden for every other employee (and until the role is known).
+  const isOwnerOrAdmin = ['admin', 'owner'].includes(state.role);
+  document.querySelectorAll('[data-um-admin-only]').forEach((e) => { e.classList.toggle('hidden', !isOwnerOrAdmin); });
 }
 
 function syncThemeButtons() {

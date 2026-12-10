@@ -436,6 +436,7 @@ function bindProfileDrawer() {
   const el = (id) => document.getElementById(id);
 
   openBtn.onclick = () => {
+    if (!canChangeStoreCurrency()) return; // owner / administrators only
     const canCurrency = canChangeStoreCurrency();
     const storeCurrency = globalState.activeShop?.currency || globalState.preferences?.currency || 'KES';
 
