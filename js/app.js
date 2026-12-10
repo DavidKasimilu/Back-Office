@@ -11,6 +11,8 @@ import { openSearchModal } from './components/CommandPalette.js';
 
 let pendingAuthEmail = '';
 let realtimeChannel = null;
+let accessGuardChannel = null;
+let accessGuardTimer = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
   // 0. Theme (light / dark / system)
@@ -51,16 +53,65 @@ document.addEventListener('DOMContentLoaded', async () => {
       if (activeShopId) {
         setupGlobalRealtime(activeShopId);
       }
-      
+      setupAccessGuard(sessionState.user?.id, sessionState.accessRole?.id);
+
       navigate(); // Mount initial hash route
     }
   } catch (err) {
     console.error('Session bootstrap failed:', err);
     tearDownRealtime();
+    tearDownAccessGuard();
     DeviceTracker.stopTracking();
     showAuthOverlay(true);
   }
 });
+
+// =========================================================================
+// Backoffice access guard: if an admin turns Back office access off for this person's role
+// (or reassigns them to a more restrictive one, or deactivates them) while they're already signed
+// in here, this notices and signs them out - instead of the change only taking effect next login.
+// =========================================================================
+function setupAccessGuard(userId, roleId) {
+  if (!supabase || !userId) return;
+  tearDownAccessGuard();
+
+  const recheck = () => handleAccessRecheck();
+
+  let channel = supabase
+    .channel(`backoffice_access_guard_${userId}`)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `id=eq.${userId}` }, recheck);
+  if (roleId) {
+    channel = channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'access_roles', filter: `id=eq.${roleId}` }, recheck);
+  }
+  accessGuardChannel = channel.subscribe();
+
+  // A safety net alongside realtime: catches anything realtime missed (a dropped connection, or a
+  // role swap that changes which access_roles row applies, which the filter above can't foresee).
+  accessGuardTimer = window.setInterval(recheck, 3 * 60 * 1000);
+}
+
+function tearDownAccessGuard() {
+  if (accessGuardChannel && supabase) {
+    supabase.removeChannel(accessGuardChannel);
+    accessGuardChannel = null;
+  }
+  if (accessGuardTimer) {
+    window.clearInterval(accessGuardTimer);
+    accessGuardTimer = null;
+  }
+}
+
+async function handleAccessRecheck() {
+  const stillAllowed = await Auth.recheckAccess();
+  if (stillAllowed) return;
+
+  tearDownRealtime();
+  tearDownAccessGuard();
+  DeviceTracker.stopTracking();
+  switchAuthView('form-login');
+  showAuthOverlay(true);
+  Toast.error(Auth.lastRejection || 'Your access has changed. Please sign in again.');
+}
 
 // =========================================================================
 // Supabase Real-Time Channel Synchronization
@@ -528,6 +579,7 @@ function bindGlobalNavActions() {
     logoutBtn.onclick = async () => {
       if (await confirmDialog({ title: 'Sign out?', message: 'Are you sure you want to log out of QuickSell POS?', confirmLabel: 'Sign out' })) {
         tearDownRealtime();
+        tearDownAccessGuard();
         DeviceTracker.stopTracking();
         await Auth.signOut();
       }

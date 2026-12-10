@@ -527,7 +527,10 @@ svg.lucide, i[data-lucide] {
   top: 0;
   right: 0;
   width: var(--drawer-width);
-  height: 100vh;
+  height: 100vh;    /* fallback for browsers without dvh support */
+  height: 100dvh;   /* the real visible viewport - 100vh is taller than this while a mobile
+                       browser's own address bar/toolbar is showing, which pushed content
+                       (like the Save button below) behind it */
   background: var(--bg-card);
   border-left: 1px solid var(--border-subtle);
   box-shadow: -6px 0 24px rgba(0, 0, 0, 0.06);
@@ -561,6 +564,18 @@ svg.lucide, i[data-lucide] {
   padding: 24px;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;   /* so this - not the drawer itself - is what scrolls */
+}
+
+/* Always visible while the form scrolls underneath it, on phones and short desktop windows alike;
+   the extra bottom padding clears a phone's home-indicator / gesture bar. */
+.drawer-actions {
+  position: sticky;
+  bottom: 0;
+  margin: var(--space-5) -24px -24px;
+  padding: var(--space-4) 24px calc(var(--space-4) + env(safe-area-inset-bottom, 0px));
+  background: var(--bg-card);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .form-section {

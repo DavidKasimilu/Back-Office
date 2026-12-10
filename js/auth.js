@@ -212,6 +212,33 @@ export const Auth = {
     return globalState;
   },
 
+  // Re-checks just the "is this account still allowed in the back office" question, for an
+  // already-signed-in tab - so turning Back office access off for someone's role (or deactivating
+  // their account) takes effect right away, not only the next time they happen to sign in again.
+  // Returns true if access is still fine; otherwise signs the account out and returns false.
+  async recheckAccess() {
+    const userId = globalState.user?.id;
+    if (!userId) return true; // nothing signed in here to recheck
+
+    const { data: profile } = await supabase.from('profiles').select('is_active, role_id, role').eq('id', userId).maybeSingle();
+    if (!profile) return true; // transient read failure - don't boot someone over a blip
+
+    if (profile.is_active === false) {
+      await this.rejectSession('This account has been deactivated. Contact your administrator.');
+      return false;
+    }
+
+    const isOrgAdmin = ['admin', 'owner'].includes(profile.role);
+    if (profile.role_id && !isOrgAdmin) {
+      const { data: accessRole } = await supabase.from('access_roles').select('backoffice_access').eq('id', profile.role_id).is('deleted_at', null).maybeSingle();
+      if (accessRole && accessRole.backoffice_access === false) {
+        await this.rejectSession('Your back office access was turned off. Sign in to the POS app with your PIN instead.');
+        return false;
+      }
+    }
+    return true;
+  },
+
   // Log out and return to sign in
   async signOut() {
     try {

@@ -544,8 +544,6 @@ async function mountList(container) {
         <select id="shift-status"><option value="all">All</option><option value="open">Open</option><option value="closed">Closed</option></select></div>
     </div>
 
-    <div id="shift-summary" class="summary-grid"></div>
-
     <div class="chart-box table-card">
       <div id="shifts-table-content"></div>
     </div>
@@ -554,33 +552,12 @@ async function mountList(container) {
   const tableArea = container.querySelector('#shifts-table-content');
   container.querySelector('#shift-status').value = status;
 
-  function renderSummary() {
-    const closed = rows.filter((r) => r.status === 'closed');
-    const sum = (k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
-    const variance = closed.reduce((a, r) => a + (Number(r.cash_variance) || 0), 0);
-    const cur = esc(currencyCode());
-    const card = (label, value, color) => `
-      <div class="kpi-card">
-        <div class="kpi-label">${label}</div>
-        <div class="kpi-value"${color ? ` style="color:${color};"` : ''}>${value}</div>
-      </div>`;
-    const el = container.querySelector('#shift-summary');
-    if (!el) return;
-    el.innerHTML =
-      card('Shifts', rows.length) +
-      card('Orders', sum('orders_count')) +
-      card('Total sales', `${money(sum('total_sales'))} ${cur}`) +
-      card('Cash sales', `${money(sum('cash_sales'))} ${cur}`) +
-      card('Cash difference (closed)', `${variance > 0 ? '+' : ''}${money(variance)} ${cur}`, variance < 0 ? 'var(--color-danger)' : variance > 0 ? 'var(--teal-600)' : '');
-  }
-
   const keyNow = () => `${range.from}|${range.to}|${status}|${globalState.activeShopId}`;
 
   function paint(list) {
     rows = list;
     const badge = container.querySelector('#shift-count-badge');
     if (badge) badge.textContent = `${list.length} shift${list.length === 1 ? '' : 's'}`;
-    renderSummary();
     renderShiftsTable(tableArea, list);
   }
 
