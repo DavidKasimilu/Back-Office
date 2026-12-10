@@ -80,7 +80,8 @@ svg.lucide, i[data-lucide] {
   border-bottom: 1px solid var(--border-faint);
 }
 .rail-top { justify-content: center; }
-.nav-drawer-head { padding: 0 14px; }        /* puts the burger exactly where the rail's burger is */
+.nav-drawer-head { padding: 0 14px; gap: 10px; }
+.drawer-logo { height: 26px; width: auto; display: block; }        /* puts the burger exactly where the rail's burger is */
 
 .rail-burger,
 .sidebar-toggle {

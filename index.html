@@ -7,6 +7,13 @@
   <meta name="theme-color" content="#f8fafc" />
   <title>QuickSell POS | Backoffice Portal</title>
 
+  <!-- Favicons -->
+  <link rel="icon" type="image/x-icon" href="assets/favicon/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/favicon/favicon-16x16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/favicon/apple-touch-icon.png" />
+  <link rel="manifest" href="assets/favicon/site.webmanifest" />
+
   <!-- Google Fonts: Inter -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -40,8 +47,8 @@
     <div class="auth-card">
       <div class="auth-header">
         <div class="brand-logo">
-          <i data-lucide="store" class="icon-brand"></i>
-          <h1>QuickSell<span>POS</span></h1>
+          <img src="assets/logo.png" alt="QuickSell POS" class="brand-logo-img" width="150" height="93" />
+          <h1 class="sr-only">QuickSell POS</h1>
         </div>
         <p id="auth-subtitle">Sign in to access your backoffice terminal</p>
       </div>
@@ -195,6 +202,11 @@
         </div>
         <button type="submit" class="btn btn-primary btn-block">Set New Password</button>
       </form>
+
+      <!-- Support link (shown under every sign-in / register view) -->
+      <p class="auth-support">
+        <a href="mailto:info@quicksellke.com?subject=QuickSell%20POS%20Support" class="text-link" id="link-auth-support">Support</a>
+      </p>
     </div>
   </div>
 

@@ -35,6 +35,7 @@ import {
   renderPaymentMethod,
 } from './settings/settingsPanes.js';
 import { renderAppearancePane } from './settings/appearancePane.js';
+import { renderSupportPane } from './settings/supportPane.js';
 
 // ---------------------------------------------------------------------------
 // Settings. Opens straight on Shops. Left: four groups (accordion). Right: the chosen page.
@@ -70,6 +71,10 @@ export const GROUPS = [
   {
     key: 'appearance-group', label: 'Appearance', icon: 'palette', color: 'c1',
     items: [{ key: 'appearance', label: 'Appearance', icon: 'palette', title: 'Appearance' }],
+  },
+  {
+    key: 'support-group', label: 'Help & support', icon: 'life-buoy', color: 'c2',
+    items: [{ key: 'support', label: 'Help & support', icon: 'life-buoy', title: 'Help & support' }],
   },
 ];
 
@@ -211,6 +216,7 @@ export async function mount(container, _tab, queryParams = null) {
         break;
       }
       case 'appearance': renderAppearancePane(pane); break;
+      case 'support': renderSupportPane(pane); break;
       case 'billing-plans': await renderBillingPane(pane, settingsRow); break;
       case 'drawer-reasons': await renderDrawerReasons(pane, c); break;
       case 'embedded-barcodes': renderEmbeddedBarcodes(pane, c); break;
@@ -230,7 +236,7 @@ export async function mount(container, _tab, queryParams = null) {
     }
 
     // old pages that are not row-based: view-only for people without the Settings "manage" right
-    if (!canManage && !['shops', 'pos-devices', 'appearance'].includes(section)) pane.classList.add('st-readonly');
+    if (!canManage && !['shops', 'pos-devices', 'appearance', 'support'].includes(section)) pane.classList.add('st-readonly');
     if (window.lucide) window.lucide.createIcons({ root: main });
   }
 

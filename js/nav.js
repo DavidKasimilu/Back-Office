@@ -222,6 +222,7 @@ function groupHtml(group) {
 const drawerHtml = () => `
   <div class="nav-drawer-head">
     <button type="button" class="rail-burger" id="btn-drawer-close" aria-label="Close menu">${icon('menu')}</button>
+    <img class="drawer-logo" src="assets/logo.png" alt="QuickSell POS" />
   </div>
   <nav class="sb-nav" id="sb-nav" aria-label="Main navigation">
     ${NAV.map((n) => (n.href ? single(n) : groupHtml(n))).join('')}

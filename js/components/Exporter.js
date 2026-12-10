@@ -113,7 +113,7 @@ export const Exporter = {
         <style>
           body { font-family: 'Inter', system-ui, -apple-system, sans-serif; margin: 24px; color: #0f172a; }
           .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0d9488; padding-bottom: 12px; margin-bottom: 20px; }
-          .brand { font-size: 20px; font-weight: 700; color: #0d9488; }
+          .brand-img { height: 34px; width: auto; display: block; margin-bottom: 4px; }
           .title { font-size: 16px; font-weight: 600; color: #334155; }
           .meta-date { font-size: 11px; color: #64748b; }
           table { width: 100%; border-collapse: collapse; margin-top: 10px; }
@@ -126,7 +126,7 @@ export const Exporter = {
       <body>
         <div class="header">
           <div>
-            <div class="brand">QuickSell POS</div>
+            <img class="brand-img" src="${new URL('assets/logo.png', document.baseURI).href}" alt="QuickSell POS" />
             <div class="title">${title}</div>
           </div>
           <div class="text-right">
