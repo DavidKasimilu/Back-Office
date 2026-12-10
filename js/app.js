@@ -282,6 +282,7 @@ function bindAuthActions() {
         if (activeShopId) {
           setupGlobalRealtime(activeShopId);
         }
+        setupAccessGuard(globalState.user?.id, globalState.accessRole?.id);
 
         Toast.success('Signed in successfully.');
         navigate();
@@ -344,6 +345,7 @@ function bindAuthActions() {
         if (activeShopId) {
           setupGlobalRealtime(activeShopId);
         }
+        setupAccessGuard(globalState.user?.id, globalState.accessRole?.id);
 
         Toast.success('Account successfully verified.');
         navigate();

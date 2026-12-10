@@ -315,7 +315,7 @@ function openPaymentMethodModal(item, onSaved) {
 
       if (error) Toast.error(error.message);
       else {
-        Toast.success('Payment method updated.');
+        Toast.success(isEdit ? 'Payment method updated.' : 'Payment method added.');
         await onSaved();
       }
     },
