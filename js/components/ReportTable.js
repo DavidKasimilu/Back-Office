@@ -16,9 +16,11 @@ const iconBtn = (name, icon, title) =>
 /**
  * @param {HTMLElement} root
  * @param {object} opts - { id, columns, exportName, exportTitle, actions: [{ name, icon, title, onClick }],
- *   onRefresh, onView(rowId), onHover(rowId) }
+ *   onRefresh, onView(rowId), onHover(rowId), onRowClick(rowId),
+ *   header (html shown above the icons; may hold its own .rt-pop-wrap menus: data-rt + data-rt-menu, data-export),
+ *   exportMenu (false hides the built-in Export dropdown; call exportAs() yourself), emptyText }
  */
-export function createReportTable(root, { id, columns, exportName, exportTitle, actions = [], onRefresh, onView, onHover }) {
+export function createReportTable(root, { id, columns, exportName, exportTitle, actions = [], onRefresh, onView, onHover, onRowClick, header = '', exportMenu = true, emptyText = '' }) {
   const storeKey = `qs-columns-${id}`;
   let visible = new Set(columns.filter((c) => !c.hidden).map((c) => c.key));
   try {
@@ -37,15 +39,16 @@ export function createReportTable(root, { id, columns, exportName, exportTitle, 
 
   root.innerHTML = `
     <div class="chart-box rt-card">
+      ${header}
       <div class="rt-toolbar">
         <div class="rt-left">
-          <div class="rt-pop-wrap">
+          ${exportMenu ? `<div class="rt-pop-wrap">
             <button type="button" class="rt-export" data-rt="export">Export <i data-lucide="chevron-down"></i></button>
             <div class="st-menu rt-menu-left hidden" data-rt-menu="export">
               <button type="button" data-export="csv"><i data-lucide="file-spreadsheet"></i>CSV</button>
               <button type="button" data-export="pdf"><i data-lucide="file-text"></i>PDF</button>
             </div>
-          </div>
+          </div>` : ''}
           ${actions.map((a) => iconBtn(a.name, a.icon, a.title)).join('')}
         </div>
         <div class="rt-right">
@@ -86,7 +89,7 @@ export function createReportTable(root, { id, columns, exportName, exportTitle, 
     const align = (c) => (alignClass[c.align] ? ` class="${alignClass[c.align]}"` : '');
 
     if (!list.length) {
-      body.innerHTML = `<div class="st-empty">${rows.length ? 'Nothing matches your search.' : 'No records for these filters.'}</div>`;
+      body.innerHTML = `<div class="st-empty">${rows.length ? 'Nothing matches your search.' : (emptyText || 'No records for these filters.')}</div>`;
     } else {
       const allOn = slice.every((r) => selected.has(r.id));
       body.innerHTML = `
@@ -96,7 +99,7 @@ export function createReportTable(root, { id, columns, exportName, exportTitle, 
             ${cols.map((c) => `<th${align(c)}>${esc(c.label)}</th>`).join('')}
           </tr></thead>
           <tbody>${slice.map((r) => `
-            <tr data-id="${esc(r.id)}">
+            <tr data-id="${esc(r.id)}"${onRowClick ? ' class="rt-clickable"' : ''}>
               ${selecting ? `<td class="dt-check-col"><input type="checkbox" data-check aria-label="Select row" ${selected.has(r.id) ? 'checked' : ''} /></td>` : ''}
               ${cols.map((c) => `<td${align(c)}>${c.html ? c.html(r) : esc(textOf(c, r))}</td>`).join('')}
             </tr>`).join('')}
@@ -126,8 +129,11 @@ export function createReportTable(root, { id, columns, exportName, exportTitle, 
   }
 
   root.firstElementChild.addEventListener('click', (e) => {
+    if (e.target.closest('.st-menu button')) closeMenus();
     const view = e.target.closest('[data-view]');
     if (view) { onView?.(view.closest('tr').dataset.id); return; }
+    const tr = e.target.closest('tbody tr[data-id]');
+    if (tr && onRowClick && !e.target.closest('input, button, a, label, select')) { onRowClick(tr.dataset.id); return; }
     const exp = e.target.closest('[data-export]');
     if (exp) { closeMenus(); exportAs(exp.dataset.export); return; }
     const pager = e.target.closest('[data-page]');
@@ -135,8 +141,8 @@ export function createReportTable(root, { id, columns, exportName, exportTitle, 
 
     const name = e.target.closest('[data-rt]')?.dataset.rt;
     if (!name) return;
-    if (name === 'export' || name === 'columns') {
-      const menu = q(`[data-rt-menu="${name}"]`);
+    const menu = q(`[data-rt-menu="${name}"]`);
+    if (menu) {
       closeMenus(menu);
       menu.classList.toggle('hidden');
     } else if (name === 'search') {
@@ -192,6 +198,7 @@ export function createReportTable(root, { id, columns, exportName, exportTitle, 
   icons(root);
 
   return {
+    exportAs,
     setLoading(text) { body.innerHTML = loadingState(text); footer.innerHTML = ''; },
     setError(msg) { rows = []; body.innerHTML = errorState(esc(msg)); footer.innerHTML = ''; },
     setRows(next, { keepPage = false } = {}) {
