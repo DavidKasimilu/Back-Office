@@ -176,11 +176,7 @@ svg.lucide, i[data-lucide] {
   transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 .sb-link:hover { background: var(--bg-hover); color: var(--text-main); }
-.sb-link:focus-visible,
-.sb-section-head:focus-visible,
-.um-btn:focus-visible,
-.um-item:focus-visible,
-.fly-link:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
+.sb-link:focus-visible, .sb-section-head:focus-visible, .um-item:focus-visible, .fly-link:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
 .sb-link.active { background: var(--primary-soft); color: var(--primary-text); font-weight: 600; }
 .sb-link svg, .sb-link i { flex-shrink: 0; }
 .sb-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -254,15 +250,6 @@ svg.lucide, i[data-lucide] {
 .fly-link.active { background: var(--primary-soft); color: var(--primary-text); font-weight: 600; }
 
 /* ---- Account ---------------------------------------------------------------- */
-.um-btn {
-  display: flex; align-items: center; gap: 10px;
-  width: 100%; padding: 6px 8px;
-  border: none; border-radius: var(--radius-md);
-  background: transparent; color: var(--text-main);
-  font: inherit; text-align: left; cursor: pointer;
-  transition: background-color var(--transition-fast);
-}
-.um-btn:hover { background: var(--bg-hover); }
 .um-avatar {
   width: 32px; height: 32px; flex-shrink: 0;
   display: grid; place-items: center;
@@ -270,10 +257,8 @@ svg.lucide, i[data-lucide] {
   background: var(--primary-soft-strong); color: var(--primary-text);
   font-size: var(--text-sm); font-weight: 700;
 }
-.um-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
 .um-name { font-size: var(--text-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .um-role { font-size: var(--text-xs); color: var(--text-muted); }
-.um-caret { width: 16px; height: 16px; color: var(--text-subtle); flex-shrink: 0; }
 
 .um-menu {
   position: fixed;
@@ -391,7 +376,7 @@ svg.lucide, i[data-lucide] {
 }
 
 /* Constrained Select Control Width */
-.date-controls select, select.form-select-sm {
+.date-controls select {
   height: 32px;
   width: auto;
   max-width: 130px;
@@ -402,56 +387,6 @@ svg.lucide, i[data-lucide] {
   background: var(--bg-card);
   color: var(--text-main);
   outline: none;
-}
-
-.date-range-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
-}
-
-.date-range-wrap input[type="date"] {
-  height: 24px;
-  border: none;
-  background: transparent;
-  font-size: 0.775rem;
-  color: var(--text-main);
-  outline: none;
-  width: 110px;
-}
-
-.date-picker-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  padding: 0 8px;
-  border-radius: 6px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-card);
-  position: relative;
-}
-
-.date-picker-wrap input[type="date"] {
-  height: 24px;
-  border: none;
-  background: transparent;
-  font-size: 0.775rem;
-  color: var(--text-main);
-  outline: none;
-  width: 110px;
-}
-
-.date-picker-wrap .icon-inline {
-  width: 14px;
-  height: 14px;
-  color: var(--text-muted);
-  pointer-events: none;
 }
 
 /* Top bar: single circular avatar, far right */
@@ -473,7 +408,6 @@ svg.lucide, i[data-lucide] {
 .um-head-shop svg { width: 14px; height: 14px; }
 
 /* Dashboard's own date filter row (moved out of the top bar) */
-.dashboard-toolbar { display: flex; justify-content: flex-end; margin-bottom: var(--space-4); }
 
 .viewport-area {
   flex: 1;
@@ -487,38 +421,13 @@ svg.lucide, i[data-lucide] {
 /* ==========================================================================
    Grids & Analytics
    ========================================================================== */
-.kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 16px;
-  margin-bottom: 24px;
-}
-
-.kpi-split-values {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 10px;
-}
-
-.separator-v {
-  width: 1px;
-  height: 36px;
-  background: var(--border-subtle);
-}
 
 .sales-summary-grid { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
 .sales-summary-list { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); padding: var(--space-5); }
 .ss-row { display: flex; justify-content: space-between; gap: var(--space-3); padding: 9px 0; border-bottom: 1px solid var(--border-faint); font-size: var(--text-sm); }
 .ss-row:last-child { border-bottom: none; }
 .ss-row span { color: var(--text-muted); }
-@media (max-width: 860px) { .sales-summary-grid { grid-template-columns: 1fr; } }
-
-.dashboard-charts-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
-  gap: 20px;
-}
+@media (max-width: 768px) { .sales-summary-grid { grid-template-columns: 1fr; } }
 
 /* ==========================================================================
    Slide-over Drawers
@@ -678,8 +587,6 @@ html.booting #app-container, html.booting #auth-container { visibility: hidden; 
   .date-controls { width: 100%; overflow-x: auto; padding-bottom: 4px; }
 
   .viewport-area { padding: var(--space-4); padding-bottom: 110px; }
-  .kpi-grid { grid-template-columns: 1fr; }
-  .dashboard-charts-grid { grid-template-columns: 1fr; }
   .drawer-panel { width: 100vw; }
   .chart-box { overflow-x: auto; -webkit-overflow-scrolling: touch; }
   .data-table { min-width: 600px; }
@@ -763,8 +670,8 @@ html.booting #app-container, html.booting #auth-container { visibility: hidden; 
 .sk-block { height: 230px; }
 @keyframes sk-shimmer { to { background-position: -200% 0; } }
 
-@media (max-width: 1100px) { .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-grid { grid-template-columns: 1fr; } }
-@media (max-width: 600px) {
+@media (max-width: 1023.98px) { .dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) {
   .dash-kpis { gap: var(--space-3); }
   .dash-kpi { padding: 14px; }
   .dash-kpi .kpi-value, .dash-kpi--hero .kpi-value { font-size: 1.3rem; }

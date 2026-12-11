@@ -217,7 +217,7 @@ export async function mount(container) {
     const svg = BarcodeGenerator.encode(code);
 
     previewArea.innerHTML = `
-      <div style="width:200px; border:1px solid var(--border-subtle); padding:10px; border-radius:6px; background:#fff;">
+      <div class="paper" style="width:200px; padding:10px;">
         <div style="font-size:0.75rem; font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-bottom:4px;">${selectedProduct.name}</div>
         <div>${svg}</div>
         <div style="font-size:0.875rem; font-weight:800; margin-top:4px;">${Number(selectedProduct.retail_price).toLocaleString()} ${currency}</div>

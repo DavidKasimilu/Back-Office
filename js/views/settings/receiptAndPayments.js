@@ -67,8 +67,8 @@ export async function renderReceiptDesignerPane(target) {
         </form>
       </div>
 
-      <div id="receipt-live-preview" style="width:280px; background:#fff; border:1px solid #cbd5e1; border-radius:6px; padding:20px; font-family:monospace; font-size:0.75rem; box-shadow:0 4px 12px rgba(0,0,0,0.05); height:fit-content;">
-        <div style="text-align:center; border-bottom:1px dashed #94a3b8; padding-bottom:10px; margin-bottom:10px;">
+      <div id="receipt-live-preview" class="paper" style="width:280px; padding:20px; font-family:monospace; font-size:0.75rem; box-shadow:0 4px 12px rgba(0,0,0,0.05); height:fit-content;">
+        <div style="text-align:center; border-bottom:1px dashed var(--paper-line); padding-bottom:10px; margin-bottom:10px;">
           <strong id="prev-biz-name" style="font-size:0.95rem; display:block;">${template.business_name}</strong>
           <span id="prev-tax-pin">PIN: ${template.tax_pin || 'P000000000X'}</span><br/>
           <span id="prev-header">${template.header_text || ''}</span>
@@ -78,7 +78,7 @@ export async function renderReceiptDesignerPane(target) {
           <div>DATE: 21/11/2026 10:15</div>
           <div id="prev-cashier" style="${template.show_cashier_name ? '' : 'display:none;'}">CASHIER: Counter 1</div>
         </div>
-        <div style="border-top:1px dashed #94a3b8; border-bottom:1px dashed #94a3b8; padding:8px 0; margin-bottom:8px;">
+        <div style="border-top:1px dashed var(--paper-line); border-bottom:1px dashed var(--paper-line); padding:8px 0; margin-bottom:8px;">
           <div style="display:flex; justify-content:space-between;">
             <span>Sample Item 1</span><span>150.00</span>
           </div>
@@ -87,12 +87,12 @@ export async function renderReceiptDesignerPane(target) {
           </div>
         </div>
         <div style="text-align:right; margin-bottom:12px;">
-          <div id="prev-tax-row" style="font-size:0.7rem; color:#64748b; ${template.show_tax_breakdown ? '' : 'display:none;'}">VAT (16%): 62.07</div>
+          <div id="prev-tax-row" style="font-size:0.7rem; color:var(--paper-ink-muted); ${template.show_tax_breakdown ? '' : 'display:none;'}">VAT (16%): 62.07</div>
           <div style="font-size:0.9rem; font-weight:bold;">TOTAL: 450.00 ${globalState.preferences.currency || 'KES'}</div>
           <div>CASH TENDERED: 500.00</div>
           <div>CHANGE: 50.00</div>
         </div>
-        <div id="prev-footer" style="text-align:center; border-top:1px dashed #94a3b8; padding-top:8px; font-size:0.7rem; color:#64748b;">
+        <div id="prev-footer" style="text-align:center; border-top:1px dashed var(--paper-line); padding-top:8px; font-size:0.7rem; color:var(--paper-ink-muted);">
           ${template.footer_text || ''}
         </div>
       </div>
@@ -189,12 +189,12 @@ export async function renderQrReceiptPane(target, settingsRow) {
         <button type="submit" class="btn btn-primary">Save QR Code Settings</button>
       </form>
 
-      <div style="width:240px; background:#fff; border:1px dashed #94a3b8; border-radius:8px; padding:20px; text-align:center; height:fit-content;">
-        <div style="font-size:0.7rem; color:var(--text-muted); margin-bottom:10px; font-family:monospace;">RECEIPT QR PREVIEW</div>
-        <div style="width:120px; height:120px; margin:0 auto 10px; border:2px solid #0f172a; display:flex; align-items:center; justify-content:center; background:#f8fafc;">
-          <i data-lucide="qr-code" style="width:84px; height:84px; color:#0f172a;"></i>
+      <div class="paper" style="width:240px; border-style:dashed; border-color:var(--paper-line); border-radius:8px; padding:20px; text-align:center; height:fit-content;">
+        <div class="paper-muted" style="font-size:0.7rem; margin-bottom:10px; font-family:monospace;">RECEIPT QR PREVIEW</div>
+        <div style="width:120px; height:120px; margin:0 auto 10px; border:2px solid var(--paper-ink); display:flex; align-items:center; justify-content:center; background:var(--paper);">
+          <i data-lucide="qr-code" style="width:84px; height:84px; color:var(--paper-ink);"></i>
         </div>
-        <div id="qr-prev-caption" style="font-family:monospace; font-size:0.75rem; color:#334155;">${qrCfg.label_text || ''}</div>
+        <div id="qr-prev-caption" style="font-family:monospace; font-size:0.75rem; color:var(--paper-ink);">${qrCfg.label_text || ''}</div>
       </div>
     </div>
   `;

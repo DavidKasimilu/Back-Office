@@ -6,13 +6,14 @@
 
 **QuickSell POS Backoffice Portal** is a modern, responsive web application designed for point-of-sale management, inventory tracking, multi-branch control, employee monitoring, and real-time transaction analytics. 
 
-Engineered with a streamlined vertical navigation rail and context-sensitive flyout submenus, the backoffice dashboard provides a seamless workflow across mobile (Android/iOS) and desktop browsers.
+Built around a grouped, collapsible side navigation (icon rail with flyouts on desktop, full drawer on phones), one page title per view, a single account menu, and a Light / Dark / System theme.
 
 ---
 
 ## 📸 Key Features
 
-- **Responsive Vertical Rail & Submenu Navigation:** Modern side-rail navigation with dynamic flyout menus calibrated for desktop monitors and mobile touchscreens.
+- **Grouped Navigation:** Collapsible sidebar with one Reports group, role-aware (people only see pages their rights allow).
+- **Light / Dark / System Theme:** Semantic design tokens in `css/tokens.css`, applied before first paint so there is no flash.
 - **Real-Time Data Synchronization:** Instant updates for stock levels, sales orders, and receipts powered by Supabase WebSockets.
 - **Cashier Register (POS):** Fast-checkout cashier portal supporting barcoding, custom discount application, and customer receipt generation.
 - **Inventory & Stock Management:** Complete tracking of available inventory, Stock Adjustments (SA), Purchase Orders (PO), and Goods Received Notes (GRN).
@@ -35,20 +36,29 @@ Engineered with a streamlined vertical navigation rail and context-sensitive fly
 
 ```text
 QuickSellPOS/
-├── index.html              # Main single-page application entry point
+├── index.html              # Single-page app entry point (applies the saved theme before first paint)
 ├── css/
-│   ├── layout.css          # App structural layouts, side rail, & responsive rules
-│   └── components.css      # Custom UI component styles (Buttons, KPI cards, tables)
+│   ├── tokens.css          # Design tokens: colours (light + dark), spacing, radius, type, breakpoint scale
+│   ├── layout.css          # App shell: navigation, top bar, responsive rules
+│   └── components.css      # Buttons, tables, cards, forms, states
 ├── js/
-│   ├── app.js              # Application bootstrap & event bindings
-│   ├── auth.js             # Authentication engine & Supabase auth sync
-│   ├── router.js           # Single Page Application (SPA) hash router
-│   ├── state.js            # Global reactive application state
-│   ├── supabaseClient.js   # Supabase client setup & configuration
-│   ├── components/         # Reusable UI component logic
-│   └── views/              # View controllers (Dashboard, POS, Products, etc.)
-└── README.md               # Project documentation
+│   ├── app.js / auth.js / router.js / state.js / theme.js / nav.js / supabaseClient.js
+│   ├── components/         # Reusable UI (Modal, Toast, DataTable, States, DocPage, ...)
+│   └── views/              # One file per page (settings/ holds the Settings panes)
+├── assets/
+│   ├── vendor/             # Pinned third-party scripts (Lucide 1.82.0, self-hosted)
+│   └── favicon/, logo.png
+├── gateway/                # Cloudflare Worker reference (Supabase proxy)
+├── qa/audit.mjs            # Static QA: node qa/audit.mjs
+└── README.md
 ```
+
+### Quality checks
+
+Run `node qa/audit.mjs` before every release. It fails on CRLF line endings, `@latest` CDN scripts,
+missing imports, undefined CSS variables, dead CSS classes, off-scale breakpoints and nav links without a route.
+Rules of thumb: no raw hex colours or new inline `style=""` in views (use tokens and classes), and
+use only the breakpoints listed at the top of `css/tokens.css`.
 
 ---
 

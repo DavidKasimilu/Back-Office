@@ -6,6 +6,16 @@
    Theme is set by  <html data-theme="light|dark">  (see js/theme.js).
    ========================================================================== */
 
+/* ==========================================================================
+   BREAKPOINT SCALE (CSS cannot put variables inside @media, so this is the
+   single reference). Use ONLY these:
+     480px   small phone      @media (max-width: 480px)
+     640px   phone            @media (max-width: 640px)
+     768px   tablet portrait  @media (max-width: 768px)
+     1024px  desktop          @media (min-width: 1024px) / (max-width: 1023.98px)
+   The side drawer / rail switch happens at 1024px.
+   ========================================================================== */
+
 :root {
   color-scheme: light;
 
@@ -24,15 +34,15 @@
   /* ---- Text ----------------------------------------------------------- */
   --text-main: #0f172a;
   --text-secondary: #475569;
-  --text-muted: #64748b;
-  --text-subtle: #94a3b8;
+  --text-muted: #55657c;
+  --text-subtle: #64748b;
 
   /* ---- Brand (teal) --------------------------------------------------- */
   --primary: #0d9488;        /* buttons, active nav, switches         */
   --primary-hover: #0f766e;
   --primary-soft: #f0fdfa;   /* tinted hover / selected backgrounds   */
   --primary-soft-strong: #ccfbf1;
-  --primary-text: #0d9488;   /* teal used AS TEXT or icon on a surface */
+  --primary-text: #0f766e;   /* teal used AS TEXT or icon on a surface (AA on white) */
   --primary-ring: rgba(13, 148, 136, 0.18);
   --on-primary: #ffffff;     /* text on a primary / danger fill       */
 
@@ -42,8 +52,8 @@
   --accent-600: #d97706;
 
   /* ---- Status --------------------------------------------------------- */
-  --color-danger: #ef4444;
-  --danger-solid: #ef4444;   /* filled danger buttons (white text) */
+  --color-danger: #dc2626;
+  --danger-solid: #dc2626;   /* filled danger buttons (white text) */
   --color-danger-bg: #fef2f2;
   --color-danger-border: #fecaca;
   --color-danger-text: #b42318;
@@ -71,6 +81,15 @@
   --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.14);
   --shadow-lg: 0 10px 30px rgba(0, 0, 0, 0.15);
   --shadow-primary: 0 4px 12px rgba(13, 148, 136, 0.25);
+
+  /* ---- Paper (receipt / label / QR previews) --------------------------
+     Printed output is always white paper with dark ink, in BOTH themes,
+     so these are deliberately NOT overridden under [data-theme="dark"]. */
+  --paper: #ffffff;
+  --paper-ink: #0f172a;
+  --paper-ink-muted: #64748b;
+  --paper-line: #94a3b8;
+  --paper-frame: #cbd5e1;
 
   /* ---- Spacing scale (4px base) -------------------------------------- */
   --space-1: 4px;

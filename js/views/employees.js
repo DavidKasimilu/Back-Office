@@ -70,7 +70,7 @@ function showCredentialsModal(title, fullName, email, password) {
     title,
     content: `
       <p style="margin-bottom:10px;">Share these sign-in details with <strong>${esc(fullName)}</strong>. The password is shown <strong>only once</strong>.</p>
-      <div style="background:var(--bg-surface); border:1px solid var(--border-subtle); border-radius:6px; padding:12px; font-family:monospace; user-select:all;">
+      <div style="background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:6px; padding:12px; font-family:monospace; user-select:all;">
         Email: ${esc(email)}<br/>
         Temporary password: <strong>${esc(password)}</strong>
       </div>
