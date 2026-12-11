@@ -14,6 +14,8 @@
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const todayStr = () => ymd(new Date());
+// "Dec 01, 2026" - used by the underlined field variant (Receipts, Shifts)
+const fieldDay = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
 const dayLabel = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEKDAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -27,7 +29,7 @@ export function endOfDayISO(dateStr) { return new Date(`${dateStr}T23:59:59.999`
  * @param {boolean} [allowFuture] - if false (default), dates after today are disabled (greyed, struck through)
  * @param {(range:{start:string,end:string,label:string,startISO:string,endISO:string})=>void} onChange
  */
-export function mountDateRangeFilter(container, { initial, allowFuture = false, optional = false, onChange } = {}) {
+export function mountDateRangeFilter(container, { initial, allowFuture = false, optional = false, variant, onChange } = {}) {
   // optional=true is for list/filter pages: it starts with NO date applied ("All dates"), shows just the
   // calendar button (same popover as the dashboard) and a small x to clear the range again.
   let start = initial?.start || (optional ? null : todayStr());
@@ -40,7 +42,14 @@ export function mountDateRangeFilter(container, { initial, allowFuture = false, 
   let stageEnd = end || todayStr();
   let pickPhase = 'start';   // 'start' = next click begins a new selection; 'end' = next click completes the range
 
-  container.innerHTML = optional ? `
+  const field = variant === 'field';
+
+  container.innerHTML = field ? `
+    <div class="qs-daterange">
+      <button type="button" class="date-field" data-qs-toggle title="Filter by date">
+        <i data-lucide="calendar"></i><span data-qs-label></span>
+      </button>
+    </div>` : optional ? `
     <div class="qs-daterange">
       <button type="button" class="date-chip" data-qs-toggle title="Filter by date">
         <i data-lucide="calendar"></i><span data-qs-label>All dates</span>
@@ -76,6 +85,11 @@ export function mountDateRangeFilter(container, { initial, allowFuture = false, 
       toggleBtn.classList.toggle('active', !!start);
       label.textContent = !start ? 'All dates' : (start === end ? dayLabel(start) : `${dayLabel(start)} - ${dayLabel(end)}`);
       if (clearBtn) clearBtn.style.display = start ? '' : 'none';
+      if (window.lucide) window.lucide.createIcons({ root: container });
+      return;
+    }
+    if (field) {
+      label.textContent = `${fieldDay(start)} - ${fieldDay(end)}`;
       if (window.lucide) window.lucide.createIcons({ root: container });
       return;
     }

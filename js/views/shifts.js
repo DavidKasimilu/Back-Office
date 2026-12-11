@@ -1,163 +1,77 @@
-// Shift Management.
-// Used two ways:
-//   1. as its own page          -> mount(container)
-//   2. inside Sales > Shifts tab -> renderShiftsPanel(target, opts) + openStartCloseModal(opts)
-// Both share the same table (the "View" button opens a shift's report) and the same Start / Close modal.
-// A shift opens on its own page: #shifts?id=<id> (back arrow returns to #shifts instantly from memory).
-import { errorState, loadingState } from '../components/States.js';
+// Shift Management: the Shifts list (this month by default, latest first), the shift report modal and
+// the Start / Close dialog. Also used for Sales > Shifts.
+import { loadingState } from '../components/States.js';
 import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
-import { renderDataTable } from '../components/DataTable.js';
 import { Toast } from '../components/Toast.js';
 import { Modal } from '../components/Modal.js';
 import { scoped } from '../tenant.js';
-import { mountDateRangeFilter } from '../components/DateRangeFilter.js';
+import { mountDateRangeFilter, startOfDayISO, endOfDayISO } from '../components/DateRangeFilter.js';
+import { createReportTable } from '../components/ReportTable.js';
+import { loadTerminals, terminalName } from '../components/terminals.js';
+import { esc, money, ymd, clock, dateTime, fetchAll } from '../components/format.js';
 
-const pad = (n) => String(n).padStart(2, '0');
-// LOCAL calendar date (toISOString would shift the day for users ahead of or behind UTC)
-const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const money = (n) => (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const stamp = (iso) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '-');
 const MANAGER_ROLES = ['admin', 'owner', 'manager'];
 
 const isManager = () => MANAGER_ROLES.includes(String(globalState.role || '').toLowerCase());
 const currencyCode = () => globalState.activeShop?.currency || globalState.preferences?.currency || 'KES';
 const personName = (p) => p?.full_name || p?.email || '';
-// Not every shift has a sequence number recorded yet; fall back to a short, stable id fragment.
-const shiftNumber = (s) => s.shift_number ?? (s.id ? String(s.id).replace(/-/g, '').slice(-6).toUpperCase() : '-');
-const varianceTriangle = (n) => {
-  if (!n) return '';
-  const color = n > 0 ? 'var(--color-warning)' : 'var(--color-danger)';
-  return `<i data-lucide="triangle-alert" class="variance-flag" style="color:${color};"></i>`;
-};
 
 // ====================================================================== data
-async function fetchShifts({ from, to, status = 'all', cashierId = 'ALL' } = {}) {
-  let query = supabase
-    .from('shifts')
-    .select('*, shops(name), opener:profiles!shifts_staff_id_fkey(full_name, email), closer:profiles!shifts_closed_by_fkey(full_name, email)')
-    .order('opened_at', { ascending: false });
-
-  // shifts that overlap the chosen days (a shift that started yesterday and is still open still counts as today)
-  if (to) query = query.lte('opened_at', new Date(`${to}T23:59:59.999`).toISOString());
-  if (from) query = query.or(`closed_at.is.null,closed_at.gte.${new Date(`${from}T00:00:00`).toISOString()}`);
-  if (status !== 'all') query = query.eq('status', status);
-  if (cashierId && cashierId !== 'ALL') query = query.eq('staff_id', cashierId);
-
-  // the table follows the store picked in the app (same as the other Sales pages)
-  query = scoped(query);
-
-  const { data, error } = await query;
+async function fetchShifts({ from, to, status }) {
+  const { data, error } = await fetchAll(() => {
+    // shifts that overlap the chosen days (one opened last month and closed this month still counts)
+    let query = supabase
+      .from('shifts')
+      .select('*, shops(name)')
+      .lte('opened_at', endOfDayISO(to))
+      .or(`closed_at.is.null,closed_at.gte.${startOfDayISO(from)}`)
+      .order('opened_at', { ascending: false })
+      .order('id');
+    if (status !== 'all') query = query.eq('status', status);
+    // the table follows the store picked in the app (same as the other Sales pages)
+    return scoped(query);
+  });
   if (error) return { rows: [], error };
 
-  const rows = data || [];
-  // open shifts have no saved totals yet: ask the database for the live figures
-  await Promise.all(rows.filter((r) => r.status === 'open').map(async (r) => {
-    const { data: live } = await supabase.rpc('shift_payload', { p_shift_id: r.id });
-    if (live?.totals) {
-      r.orders_count = live.totals.orders_count;
-      r.total_sales = live.totals.total_sales;
-      r.cash_sales = live.totals.cash_sales;
-      r.expected_cash = live.totals.expected_cash;
+  const terminals = await loadTerminals();
+  await Promise.all(data.map(async (r) => {
+    // open shifts have no saved totals yet: ask the database for the live figures
+    if (r.status === 'open' || !('opened_device' in r)) {
+      const { data: live } = await supabase.rpc('shift_payload', { p_shift_id: r.id });
+      if (r.status === 'open' && live?.totals) r.expected_cash = live.totals.expected_cash;
+      r.opened_device ??= live?.opened_device;
     }
+    r.terminal = terminalName(terminals, r.opened_device, r.shop_id);
   }));
-  // convenience fields (also used by the CSV / PDF export in Sales Reports)
-  rows.forEach((r) => { r.staff = r.opener; r.shop_name = r.shops?.name || ''; });
-  return { rows, error: null };
+  return { rows: data, error: null };
 }
 
-// ====================================================================== table (shared)
-const panelCtx = new WeakMap();
-
-function bindTable(target, reload) {
-  panelCtx.set(target, { reload });
-  if (target.dataset.shiftsBound) return;
-  target.dataset.shiftsBound = '1';
-  // One delegated listener per target: survives every re-render of the table.
-  target.addEventListener('click', (e) => {
-    const ctx = panelCtx.get(target);
-    const closeBtn = e.target.closest('[data-shift-close]');
-    if (closeBtn) { openCloseShift(closeBtn.dataset.shiftClose, { onDone: ctx?.reload }); return; }
-    const viewBtn = e.target.closest('[data-shift-report]');
-    if (viewBtn) { e.stopPropagation(); openShiftReportModal(viewBtn.dataset.shiftReport); return; }
-    // Rows are no longer clickable - the "View" button/link is the only way to open a shift's report.
-  });
-  // start loading the shift as soon as the pointer is over its row, so the report modal opens instantly
-  target.addEventListener('pointerover', (e) => {
-    const tr = e.target.closest('tr[data-shift-id]');
-    if (tr && tr !== target._lastHover) { target._lastHover = tr; prefetchShift(tr.dataset.shiftId); }
-  });
+// ====================================================================== table
+function differenceHtml(row) {
+  if (row.cash_variance == null) return '-';
+  const n = Number(row.cash_variance);
+  if (!n) return money(n);
+  const tone = n < 0 ? 'rt-short' : 'rt-over';
+  return `<span class="${tone}">${money(n)} <i data-lucide="triangle-alert" class="variance-flag"></i></span>`;
 }
 
-function renderShiftsTable(target, rows) {
-  const canClose = isManager();
-  const cur = esc(currencyCode());
-  const columns = [
-    {
-      label: 'Staff Member', key: 'opener',
-      render: (opener, row) => `<span data-sid="${esc(row.id)}" hidden></span><strong>${esc(personName(opener) || 'Staff')}</strong>` +
-        (row.closer ? `<div class="sub-line">closed by ${esc(personName(row.closer))}</div>` : ''),
-    },
-    { label: 'Store', key: 'shop_name', render: (v) => esc(v || '-') },
-    { label: 'Opened At', key: 'opened_at', render: (d) => esc(stamp(d)) },
-    { label: 'Closed At', key: 'closed_at', render: (d) => (d ? esc(stamp(d)) : '<span class="badge badge-teal">OPEN</span>') },
-    { label: 'Float', key: 'opening_cash', align: 'right', render: (v) => `${money(v)} ${cur}` },
-    { label: 'Sales', key: 'total_sales', align: 'right', render: (v) => `<strong>${money(v)} ${cur}</strong>` },
-    { label: 'Counted Cash', key: 'actual_cash', align: 'right', render: (v) => (v == null ? '-' : `${money(v)} ${cur}`) },
-    {
-      label: 'Difference', key: 'cash_variance', align: 'right',
-      render: (v) => {
-        if (v == null) return '-';
-        const n = Number(v);
-        return `<span class="fw-semibold ${n < 0 ? 'num-danger' : n > 0 ? 'num-primary' : ''}">${n > 0 ? '+' : ''}${money(n)} ${varianceTriangle(n)}</span>`;
-      },
-    },
-    {
-      label: 'View', key: 'id', align: 'right',
-      render: (id) => `<button type="button" class="btn-link" data-shift-report="${esc(id)}">View</button>`,
-    },
-  ];
-  if (canClose) {
-    columns.push({
-      label: 'Actions', key: 'id', align: 'right',
-      render: (id, row) => (row.status === 'open'
-        ? `<button type="button" class="btn btn-outline btn-sm text-danger" data-shift-close="${esc(id)}">Close</button>` : ''),
-    });
-  }
-  renderDataTable({ targetId: target.id, columns, data: rows });
+const amount = (v) => (v == null ? '-' : money(v));
 
-  // Rows aren't clickable (see bindTable) - this id is only so hovering can prefetch the report.
-  target.querySelectorAll('tbody tr').forEach((tr) => {
-    const marker = tr.querySelector('[data-sid]');
-    if (marker) tr.dataset.shiftId = marker.dataset.sid;
-  });
-}
+const COLUMNS = [
+  { key: 'terminal', label: 'Terminal', text: (s) => s.terminal },
+  { key: 'opened', label: 'Opening time', text: (s) => dateTime(s.opened_at) },
+  {
+    key: 'closed', label: 'Closing time', text: (s) => (s.closed_at ? dateTime(s.closed_at) : 'Open'),
+    html: (s) => (s.closed_at ? esc(dateTime(s.closed_at)) : '<span class="badge badge-teal">Open</span>'),
+  },
+  { key: 'expected', label: 'Expected cash amount', align: 'right', text: (s) => amount(s.expected_cash) },
+  { key: 'actual', label: 'Actual cash amount', align: 'right', text: (s) => amount(s.actual_cash) },
+  { key: 'difference', label: 'Difference', align: 'right', text: (s) => amount(s.cash_variance), html: differenceHtml },
+  { key: 'view', label: 'View', text: () => '', html: () => '<button type="button" class="rt-view" data-view>View</button>' },
+];
 
-/**
- * Renders the shifts table (the "View" button/link opens a shift's report) into `target`.
- * opts: { from, to, status, cashierId, onRows(rows) }
- * Returns the rows that were loaded.
- */
-export async function renderShiftsPanel(target, opts = {}) {
-  if (!target) return [];
-  if (!target.id) target.id = `shifts-panel-${Date.now()}`;
-  const reload = () => renderShiftsPanel(target, opts);
-  bindTable(target, reload);
-
-  target.innerHTML = loadingState(`Loading shifts...`);
-  const { rows, error } = await fetchShifts(opts);
-  if (error) {
-    target.innerHTML = errorState(`${esc(error.message)}`);
-    opts.onRows?.([]);
-    return [];
-  }
-  renderShiftsTable(target, rows);
-  opts.onRows?.(rows);
-  return rows;
-}
-
-// ====================================================================== shift detail (full page)
+// ====================================================================== shift detail data
 const bundleCache = new Map();      // shift id -> { at, data }
 const bundleInflight = new Map();   // shift id -> Promise
 const BUNDLE_TTL = 45000;
@@ -170,57 +84,52 @@ async function fetchShiftBundle(id) {
 
   // Filtered by shift / store id only (not the sidebar's active shop) so a shift from any store opens correctly.
   // Row-level security still limits everything to what this user may see.
-  const ordersQ = supabase.from('orders')
-    .select('id, receipt_no, total, discount_amount, created_at, order_status, is_deleted, cashier:profiles!orders_cashier_id_fkey(full_name, email)')
-    .eq('shift_id', id).order('created_at', { ascending: false }).limit(300);
-  const payQ = supabase.from('payments').select('amount, payment_method, orders!inner(shift_id)').eq('orders.shift_id', id);
+  const ordersQ = fetchAll(() => supabase.from('orders')
+    .select('id, total, discount_amount, order_status, payments(amount, payment_method)')
+    .eq('shift_id', id).eq('is_deleted', false).order('id'));
   const cashQ = supabase.from('cash_transactions')
     .select('cashier_id, amount, action_type, note, created_at')
     .eq('shop_id', s.shop_id).gte('created_at', s.opened_at).lte('created_at', windowEnd);
-  const voidQ = supabase.from('deleted_order_items')
-    .select('product_name, quantity, unit_price, reason, created_at, removed_by:profiles!deleted_order_items_removed_by_fkey(full_name, email)')
+  const settleQ = supabase.from('debtor_settlements')
+    .select('amount_paid, payment_method')
     .eq('shop_id', s.shop_id).gte('created_at', s.opened_at).lte('created_at', windowEnd);
   const shopQ = supabase.from('shops').select('name').eq('id', s.shop_id).maybeSingle();
+  // shifts without a stored number are numbered in the order they were opened in their shop
+  const numberQ = s.shift_number != null || !s.opened_at ? Promise.resolve({ count: null })
+    : supabase.from('shifts').select('id', { count: 'exact', head: true }).eq('shop_id', s.shop_id).lte('opened_at', s.opened_at);
 
-  // one query failing must not blank out the whole page
-  const [ordersRes, payRes, cashRes, voidRes, shopRes] = await Promise.allSettled([ordersQ, payQ, cashQ, voidQ, shopQ]);
-  const settled = (res, label) => {
-    if (res.status === 'rejected') { console.error(`[Shifts] ${label} query threw:`, res.reason); return []; }
-    if (res.value?.error) { console.error(`[Shifts] ${label} query error:`, res.value.error.message); return []; }
-    return res.value?.data || [];
-  };
-  const orders = settled(ordersRes, 'orders');
-  const pays = settled(payRes, 'payments');
-  const cashMovesRaw = settled(cashRes, 'cash_transactions');
-  const voids = settled(voidRes, 'deleted_order_items');
-  const shopName = shopRes.status === 'fulfilled' ? shopRes.value?.data?.name : '';
+  const [ordersRes, cashRes, settleRes, shopRes, numberRes, terminals] =
+    await Promise.all([ordersQ, cashQ, settleQ, shopQ, numberQ, loadTerminals()]);
 
-  const byMethod = {};
-  pays.forEach((p) => { byMethod[p.payment_method] = (byMethod[p.payment_method] || 0) + Number(p.amount || 0); });
+  // a money report with a missing part would show wrong totals, so fail loudly instead
+  const failed = ordersRes.error || cashRes.error;
+  if (failed) throw new Error(failed.message);
+  if (settleRes.error) console.warn('[Shifts] credit settlements:', settleRes.error.message);
 
   // cash_transactions.cashier_id points at the auth user, so names are resolved separately
-  const cashierIds = [...new Set(cashMovesRaw.map((c) => c.cashier_id).filter(Boolean))];
-  let cashierNames = {};
+  const moves = cashRes.data || [];
+  const cashierIds = [...new Set(moves.map((c) => c.cashier_id).filter(Boolean))];
+  let names = {};
   if (cashierIds.length) {
-    const { data: names } = await supabase.from('profiles').select('id, full_name, email').in('id', cashierIds);
-    cashierNames = Object.fromEntries((names || []).map((n) => [n.id, n]));
+    const { data } = await supabase.from('profiles').select('id, full_name, email').in('id', cashierIds);
+    names = Object.fromEntries((data || []).map((n) => [n.id, n]));
   }
 
-  // cash movements and removed items (sales are listed separately as receipts)
-  const events = [
-    ...cashMovesRaw.map((c) => ({
-      at: c.created_at, kind: c.action_type === 'in' ? 'cash-in' : 'cash-out',
-      text: `Cash ${c.action_type === 'in' ? 'added' : 'removed'} by ${esc(personName(cashierNames[c.cashier_id]) || 'Unknown')}${c.note ? ` - ${esc(c.note)}` : ''}`,
-      amount: c.action_type === 'in' ? Number(c.amount) : -Number(c.amount),
+  return {
+    s,
+    orders: ordersRes.data,
+    moves: moves.map((c) => ({
+      at: c.created_at,
+      isIn: c.action_type === 'in',
+      who: personName(names[c.cashier_id]) || 'Unknown',
+      note: c.note || (c.action_type === 'in' ? 'Pay In' : 'Pay Out'),
+      amount: Math.abs(Number(c.amount || 0)),
     })),
-    ...voids.map((v) => ({
-      at: v.created_at, kind: 'voided-item',
-      text: `Removed ${esc(v.quantity)} x ${esc(v.product_name)} by ${esc(personName(v.removed_by) || 'Unknown')}${v.reason ? ` - ${esc(v.reason)}` : ''}`,
-      amount: null,
-    })),
-  ].sort((a, b) => new Date(b.at) - new Date(a.at));
-
-  return { s, orders, byMethod, events, shopName };
+    settlements: settleRes.data || [],
+    shopName: shopRes.data?.name || '',
+    number: s.shift_number ?? numberRes.count ?? '-',
+    terminal: terminalName(terminals, s.opened_device, s.shop_id),
+  };
 }
 
 function loadShiftBundle(id, { force = false } = {}) {
@@ -239,90 +148,120 @@ function prefetchShift(id) {
 }
 
 // ====================================================================== SHIFT REPORT (modal)
-// The "View" button/link in the shifts table opens this - a compact, printable-style summary.
-async function openShiftReportModal(id) {
-  Modal.open({ title: 'SHIFT REPORT', content: loadingState('Loading shift report...') });
+const sum = (list, pick) => list.reduce((a, x) => a + Number(pick(x) || 0), 0);
 
-  let bundle;
-  try {
-    bundle = await loadShiftBundle(id);
-  } catch (err) {
-    const body = document.querySelector('#global-modal .modal-body-content');
-    if (body) body.innerHTML = `<p class="text-danger">${esc(err.message)}</p>`;
-    return;
-  }
+export function shiftTotals({ s, orders, moves, settlements }) {
+  const byMethod = {};
+  let cashSale = 0;
+  let cashRefunds = 0;
+  orders.forEach((o) => {
+    const payments = o.payments || [];
+    // money handed over above the total is change, not a sale
+    let change = Math.max(0, sum(payments, (p) => p.amount) - Number(o.total || 0));
+    payments.forEach((p) => {
+      let value = Number(p.amount || 0);
+      if (p.payment_method === 'cash') {
+        const back = Math.min(change, value);
+        value -= back;
+        change -= back;
+        cashSale += value;
+        if (o.order_status === 'refunded') cashRefunds += value;
+      }
+      byMethod[p.payment_method] = (byMethod[p.payment_method] || 0) + value;
+    });
+  });
 
-  const { s, orders, byMethod, events, shopName } = bundle;
-  const cur = esc(currencyCode());
-  const t = s.totals || {};
+  const sold = orders.filter((o) => o.order_status === 'completed' || o.order_status === 'refunded');
+  // order.total is already after discount, so gross adds the discount back
+  const grossSales = sum(sold, (o) => Number(o.total || 0) + Number(o.discount_amount || 0));
+  const refunds = sum(sold.filter((o) => o.order_status === 'refunded'), (o) => o.total);
+  const discounts = sum(sold, (o) => o.discount_amount);
+  const creditNote = 0; // not recorded in the database yet
 
-  const cashSale = Number(byMethod.cash || 0);
-  const cashRefunds = orders.filter((o) => o.order_status === 'refunded').reduce((a, o) => a + Number(o.total || 0), 0);
-  const paidIn = events.filter((e) => e.kind === 'cash-in').reduce((a, e) => a + Number(e.amount || 0), 0);
-  const paidOut = events.filter((e) => e.kind === 'cash-out').reduce((a, e) => a + Math.abs(Number(e.amount || 0)), 0);
-  // Not modeled yet in this schema - shown as 0 until a dedicated field/flow exists for each.
-  const advancePayment = 0;
-  const creditTopup = 0;
-  const cashCreditSettlement = 0;
-  const creditNote = 0;
+  return {
+    byMethod,
+    cashSale,
+    cashRefunds,
+    advancePayment: 0, // not recorded in the database yet
+    creditTopup: 0,    // not recorded in the database yet
+    cashSettlement: sum(settlements.filter((x) => String(x.payment_method).toLowerCase() === 'cash'), (x) => x.amount_paid),
+    paidIn: sum(moves.filter((m) => m.isIn), (m) => m.amount),
+    paidOut: sum(moves.filter((m) => !m.isIn), (m) => m.amount),
+    expected: s.expected_cash ?? s.totals?.expected_cash,
+    grossSales,
+    refunds,
+    discounts,
+    creditNote,
+    netSales: grossSales - refunds - discounts - creditNote,
+    totalTendered: Object.values(byMethod).reduce((a, v) => a + v, 0),
+  };
+}
 
-  const expectedCash = s.expected_cash ?? t.expected_cash;
-  const actualCash = s.actual_cash;
-  const difference = s.cash_variance;
+const METHOD_LABELS = { cash: 'Cash', mpesa: 'M-PESA', card: 'Card', bank_transfer: 'Bank Transfer', cheque: 'Cheque', credit: 'Credit' };
 
-  const grossSales = orders.filter((o) => o.order_status === 'completed' && !o.is_deleted).reduce((a, o) => a + Number(o.total || 0), 0);
-  const discounts = orders.reduce((a, o) => a + Number(o.discount_amount || 0), 0);
-  const netSales = grossSales - cashRefunds - discounts - creditNote;
-
-  const row = (label, value, opts = {}) => `<div class="shift-row${opts.strong ? ' fw-bold' : ''}"><span>${label}</span><span>${value}</span></div>`;
-
-  const payInOutRows = [
-    { at: s.opened_at, text: `${esc(s.opened_by_name || 'Staff')} - Open Balance`, amount: Number(s.opening_cash || 0) },
-    ...events.filter((e) => e.kind === 'cash-in' || e.kind === 'cash-out').map((e) => ({
-      at: e.at, text: e.text, amount: e.amount,
-    })),
+function reportHtml(bundle) {
+  const { s, moves, shopName, number, terminal } = bundle;
+  const t = shiftTotals(bundle);
+  const row = (label, value, strong) => `<div class="sr-row${strong ? ' sr-strong' : ''}"><span>${label}</span><span>${value}</span></div>`;
+  const section = (title, rows) => `<section class="sr-section">${title ? `<h4>${title}</h4>` : ''}${rows.join('')}</section>`;
+  const payRows = [
+    { at: s.opened_at, who: s.opened_by_name || 'Staff', note: 'Open Balance', amount: Number(s.opening_cash || 0), isIn: true },
+    ...moves,
   ].sort((a, b) => new Date(a.at) - new Date(b.at));
 
-  Modal.open({
-    title: 'SHIFT REPORT',
-    content: `
-      <div class="shift-report">
-        ${row('Shift Number:', esc(shiftNumber({ id, shift_number: s.shift_number })))}
-        ${row('Shop:', esc(shopName || '-'))}
-        ${row('Terminal:', esc(s.opened_device || '-'))}
-        ${row('Shift Opened:', `${esc(s.opened_by_name || '-')} &nbsp; ${esc(stamp(s.opened_at))}`)}
-        ${row('Shift Closed:', s.status === 'open' ? 'Still open' : `${esc(s.closed_by_name || '-')} &nbsp; ${esc(stamp(s.closed_at))}`)}
+  return `
+    <div class="shift-report">
+      ${section('', [
+        row(`Shift Number: ${esc(number)}`, ''),
+        row(`Shop: ${esc(shopName || '-')}`, ''),
+        row(`Terminal: ${esc(terminal)}`, ''),
+        row(`Shift Opened: ${esc(s.opened_by_name || '-')}`, esc(dateTime(s.opened_at))),
+        s.status === 'open'
+          ? row('Shift Closed:', 'Still open')
+          : row(`Shift Closed: ${esc(s.closed_by_name || '-')}`, esc(dateTime(s.closed_at))),
+      ])}
+      ${section('Cash Drawer', [
+        row('Starting Cash', money(s.opening_cash)),
+        row('Cash Sale', money(t.cashSale)),
+        row('Advance Payment', money(t.advancePayment)),
+        row('Credit Top-up', money(t.creditTopup)),
+        row('Cash Credit Settlement', money(t.cashSettlement)),
+        row('Cash Refunds', money(t.cashRefunds)),
+        row('Paid In', money(t.paidIn)),
+        row('Paid Out', money(t.paidOut)),
+        row('Expected Cash Amount', t.expected == null ? '-' : money(t.expected)),
+        row('Actual Cash Amount', amount(s.actual_cash)),
+        row('Difference', amount(s.cash_variance), true),
+      ])}
+      ${section('Sales summary', [
+        row('Gross Sales', money(t.grossSales), true),
+        row('Refunds', money(t.refunds)),
+        row('Discounts', money(t.discounts)),
+        row('Credit Note', money(t.creditNote)),
+        row('Net Sales', money(t.netSales), true),
+        row('Total Tendered', money(t.totalTendered), true),
+      ])}
+      ${section('Payment Type Wise Sales', Object.keys(t.byMethod).length
+        ? Object.entries(t.byMethod).map(([m, v]) => row(esc(METHOD_LABELS[m] || m), money(v)))
+        : ['<p class="shift-empty">No payments recorded.</p>'])}
+      ${section('Pay In / Pay Out', payRows.map((p) =>
+        row(`<span class="sr-time">${esc(clock(p.at))}</span>${esc(p.who)} - ${esc(p.note)}`, `${p.isIn ? '' : '-'}${money(p.amount)}`)))}
+    </div>`;
+}
 
-        <h4 class="rcpt-h4-report">Cash Drawer</h4>
-        ${row('Starting Cash', money(s.opening_cash))}
-        ${row('Cash Sale', money(cashSale))}
-        ${row('Advance Payment', money(advancePayment))}
-        ${row('Credit Top-up', money(creditTopup))}
-        ${row('Cash Credit Settlement', money(cashCreditSettlement))}
-        ${row('Cash Refunds', money(cashRefunds))}
-        ${row('Paid In', money(paidIn))}
-        ${row('Paid Out', money(paidOut))}
-        ${row('Expected Cash Amount', money(expectedCash), { strong: true })}
-        ${row('Actual Cash Amount', actualCash == null ? '-' : money(actualCash))}
-        ${row('Difference', difference == null ? '-' : `${Number(difference) > 0 ? '+' : ''}${money(difference)}`, { strong: true })}
+async function openShiftReportModal(id) {
+  const open = (content) => Modal.open({ title: 'SHIFT REPORT', content, className: 'modal-report', width: 426 });
+  open(`<div data-shift-loading="${esc(id)}">${loadingState('Loading shift report...')}</div>`);
+  // the person may close the dialog (or open another one) while the figures are still loading
+  const stillWaiting = () => document.querySelector(`#global-modal [data-shift-loading="${CSS.escape(id)}"]`);
 
-        <h4 class="rcpt-h4-report">Sales summary</h4>
-        ${row('Gross Sales', money(grossSales))}
-        ${row('Refunds', money(cashRefunds))}
-        ${row('Discounts', money(discounts))}
-        ${row('Credit Note', money(creditNote))}
-        ${row('Net Sales', money(netSales), { strong: true })}
-
-        <h4 class="rcpt-h4-report">Pay In / Pay Out</h4>
-        ${payInOutRows.length ? payInOutRows.map((p) => `
-          <div class="shift-row">
-            <span>${esc(new Date(p.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))} &nbsp; ${p.text}</span>
-            <span>${p.amount < 0 ? '-' : ''}${money(Math.abs(p.amount))}</span>
-          </div>`).join('') : '<p class="shift-empty">None recorded.</p>'}
-      </div>
-    `,
-  });
-  if (window.lucide) window.lucide.createIcons();
+  try {
+    const bundle = await loadShiftBundle(id);
+    if (stillWaiting()) open(reportHtml(bundle));
+  } catch (err) {
+    const holder = stillWaiting();
+    if (holder) holder.innerHTML = `<p class="text-danger">${esc(err.message)}</p>`;
+  }
 }
 
 // ====================================================================== close (manager / admin)
@@ -509,108 +448,62 @@ export function openStartCloseModal(opts = {}) {
   showChoice();
 }
 
-// ====================================================================== standalone page
-// Remembers the list, its period and status, so coming back from a shift is instant.
-const state = { rows: null, key: '', range: null, label: 'Today', status: 'all' };
+// ====================================================================== page
+// Remembers the chosen period and status while moving around the app.
+const state = { range: null, status: 'all' };
 
-export async function mount(container, _tab, _query) {
-  return mountList(container);
-}
-
-async function mountList(container) {
-  const today = ymd(new Date());
-  let range = state.range || { from: today, to: today };   // default: today only
-  let status = state.status || 'all';
-  let rows = [];
+export async function mount(container) {
+  const now = new Date();
+  // default: this month so far
+  let range = state.range || { from: ymd(new Date(now.getFullYear(), now.getMonth(), 1)), to: ymd(now) };
+  let status = state.status;
   let alive = true;
   let seq = 0;
 
   container.innerHTML = `
-    <div class="page-bar">
-      <div class="page-bar-meta">
-        <span class="badge badge-teal" id="shift-count-badge">0 shifts</span>
-        <span class="text-note">Showing: <strong id="shift-range-label">${esc(state.label)}</strong></span>
-      </div>
-      <div class="page-bar-actions">
-        <button class="btn btn-primary" id="btn-start-close-shift">Start / close shift</button>
-        <button class="btn btn-outline" id="btn-shifts-export">Export CSV</button>
-        <button class="btn btn-outline" id="btn-shifts-refresh">Refresh</button>
-      </div>
+    <div class="filter-bar rt-filters">
+      <div class="filter-field"><div data-range></div></div>
+      <div class="filter-field"><select data-status aria-label="Status">
+        <option value="all">All shifts</option><option value="open">Open</option><option value="closed">Closed</option>
+      </select></div>
     </div>
+    <div data-list></div>`;
 
-    <div class="filter-bar">
-      <div class="filter-field"><label class="field-label">Period</label><div id="shift-daterange"></div></div>
-      <div class="filter-field"><label class="field-label" for="shift-status">Status</label>
-        <select id="shift-status"><option value="all">All</option><option value="open">Open</option><option value="closed">Closed</option></select></div>
-    </div>
-
-    <div class="chart-box table-card">
-      <div id="shifts-table-content"></div>
-    </div>
-  `;
-
-  const tableArea = container.querySelector('#shifts-table-content');
-  container.querySelector('#shift-status').value = status;
-
-  const keyNow = () => `${range.from}|${range.to}|${status}|${globalState.activeShopId}`;
-
-  function paint(list) {
-    rows = list;
-    const badge = container.querySelector('#shift-count-badge');
-    if (badge) badge.textContent = `${list.length} shift${list.length === 1 ? '' : 's'}`;
-    renderShiftsTable(tableArea, list);
-  }
-
-  async function load({ quiet = false } = {}) {
-    const mine = ++seq;
-    if (!quiet) tableArea.innerHTML = loadingState(`Loading shifts...`);
-    const { rows: fresh, error } = await fetchShifts({ from: range.from, to: range.to, status });
-    if (!alive || mine !== seq) return;
-    if (error) { tableArea.innerHTML = errorState(`${esc(error.message)}`); return; }
-    state.rows = fresh; state.key = keyNow();
-    paint(fresh);
-  }
-
-  function exportCsv() {
-    if (!rows.length) return Toast.error('Nothing to export.');
-    const head = ['Store', 'Opened', 'Closed', 'Opened by', 'Closed by', 'Status', 'Opening cash', 'Orders', 'Total sales', 'Cash sales', 'Expected cash', 'Counted cash', 'Difference'];
-    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const lines = rows.map((r) => [
-      r.shop_name, r.opened_at, r.closed_at || '', personName(r.opener), personName(r.closer),
-      r.status, r.opening_cash, r.orders_count, r.total_sales, r.cash_sales, r.expected_cash ?? '', r.actual_cash ?? '', r.cash_variance ?? '',
-    ].map(q).join(','));
-    const blob = new Blob([[head.map(q).join(','), ...lines].join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `shifts_${range.from}_to_${range.to}.csv`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  }
-
-  bindTable(tableArea, () => load({ quiet: true }));
-
-  mountDateRangeFilter(container.querySelector('#shift-daterange'), {
-    initial: { start: range.from, end: range.to },
-    onChange: (r) => {
-      range = { from: r.start, to: r.end };
-      state.range = range;
-      state.label = r.label;
-      const lbl = container.querySelector('#shift-range-label');
-      if (lbl) lbl.textContent = r.label;
-      load();
-    },
+  const table = createReportTable(container.querySelector('[data-list]'), {
+    id: 'shifts', columns: COLUMNS, exportName: 'shifts', exportTitle: 'Shifts',
+    actions: [{ name: 'shift', icon: 'key-round', title: 'Start / close shift', onClick: () => openStartCloseModal({ onDone: refresh }) }],
+    onRefresh: () => refresh(),
+    onView: openShiftReportModal,
+    onHover: prefetchShift, // the report then opens instantly
   });
-  container.querySelector('#shift-status').onchange = (e) => { status = e.target.value; state.status = status; load(); };
-  container.querySelector('#btn-shifts-refresh').onclick = () => load({ quiet: true });
-  container.querySelector('#btn-shifts-export').onclick = exportCsv;
-  container.querySelector('#btn-start-close-shift').onclick = () => openStartCloseModal({ onDone: () => { state.rows = null; load({ quiet: true }); } });
 
-  // coming back from a shift: show the list from memory straight away, refresh quietly behind it
-  if (state.rows && state.key === keyNow()) {
-    paint(state.rows);
-    load({ quiet: true });
-  } else {
+  async function load() {
+    const mine = ++seq;
+    table.setLoading('Loading shifts...');
+    const { rows, error } = await fetchShifts({ ...range, status });
+    if (!alive || mine !== seq) return;
+    if (error) table.setError(error.message);
+    else table.setRows(rows);
+  }
+
+  function refresh() {
+    bundleCache.clear();
     load();
   }
-  return () => { alive = false; };
+
+  const picker = mountDateRangeFilter(container.querySelector('[data-range]'), {
+    initial: { start: range.from, end: range.to },
+    variant: 'field',
+    onChange: (r) => { range = { from: r.start, to: r.end }; state.range = range; load(); },
+  });
+  const statusEl = container.querySelector('[data-status]');
+  statusEl.value = status;
+  statusEl.onchange = () => { status = statusEl.value; state.status = status; load(); };
+
+  load();
+  return () => {
+    alive = false;
+    picker.destroy();
+    table.destroy();
+  };
 }

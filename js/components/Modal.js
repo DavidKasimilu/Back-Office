@@ -1,5 +1,5 @@
 // Global dialog for forms and detail views.
-//   Modal.open({ title, content, onSubmit, onOpen, onClose, width })
+//   Modal.open({ title, content, onSubmit, onOpen, onClose, width, className })
 // Esc, the X button and clicking outside all close it. Focus moves into the dialog and returns afterwards.
 export const Modal = {
   container: null,
@@ -20,14 +20,14 @@ export const Modal = {
     };
   },
 
-  open({ title, content, onSubmit, onOpen, onClose, width = 520 }) {
+  open({ title, content, onSubmit, onOpen, onClose, width = 520, className = '' }) {
     this.init();
     if (!this.container.classList.contains('hidden')) this._finish(); // replacing an open dialog
     this._returnFocus = document.activeElement;
     this._onClose = onClose || null;
 
     this.container.innerHTML = `
-      <div class="auth-card modal-card" style="--modal-w:${Number(width) || 520}px" role="dialog" aria-modal="true" aria-labelledby="modal-title-text">
+      <div class="auth-card modal-card ${className}" style="--modal-w:${Number(width) || 520}px" role="dialog" aria-modal="true" aria-labelledby="modal-title-text">
         <div class="modal-head">
           <h3 class="modal-title" id="modal-title-text">${title}</h3>
           <button type="button" class="btn-icon" id="modal-close-trigger" title="Close" aria-label="Close"><i data-lucide="x"></i></button>

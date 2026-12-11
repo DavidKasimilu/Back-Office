@@ -74,6 +74,9 @@
   --tooltip-bg: #1e293b;
   --tooltip-text: #ffffff;
 
+  /* ---- Shift report section titles ---------------------------------- */
+  --report-heading: #1d7fc4;
+
   /* ---- Overlays & elevation ------------------------------------------ */
   --overlay: rgba(15, 23, 42, 0.45);
   --overlay-light: rgba(15, 23, 42, 0.25);
@@ -129,6 +132,7 @@
    Dark theme - same teal brand on a cool slate canvas
    ========================================================================== */
 :root[data-theme="dark"] {
+  --report-heading: #5fb4ef;
   color-scheme: dark;
 
   --bg-canvas: #0b1220;

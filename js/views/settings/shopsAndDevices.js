@@ -3,6 +3,7 @@ import { globalState } from '../../state.js';
 import { Modal } from '../../components/Modal.js';
 import { Toast } from '../../components/Toast.js';
 import { scoped } from '../../tenant.js';
+import { MAX_POS_NAME } from '../../components/terminals.js';
 import { kebabHtml, bindKebabs } from '../../components/Kebab.js';
 
 const esc = (v) =>
@@ -279,8 +280,8 @@ export async function renderPosDevicesPane(target, ctx, preset = {}) {
       title: isEdit ? `Edit POS: ${esc(t.name)}` : 'Add POS',
       content: `
         <form id="form-pos">
-          <div class="form-group"><label>POS name</label>
-            <input type="text" name="name" required maxlength="60" value="${esc(t?.name || '')}" placeholder="e.g. Counter 1" /></div>
+          <div class="form-group"><label>POS name (max ${MAX_POS_NAME} characters)</label>
+            <input type="text" name="name" required maxlength="${MAX_POS_NAME}" value="${esc(t?.name || '')}" placeholder="e.g. POS 01" /></div>
           <div class="form-group"><label>Shop</label>
             <select name="shop_id">${shops.map((s) => `<option value="${s.id}" ${s.id === defaultShop ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>
           <div class="form-group"><label>Platform</label>
@@ -291,6 +292,7 @@ export async function renderPosDevicesPane(target, ctx, preset = {}) {
       onSubmit: async (fd) => {
         const name = String(fd.name || '').trim();
         if (!name) return false;
+        if (name.length > MAX_POS_NAME && name !== t?.name) { Toast.error(`Use ${MAX_POS_NAME} characters or fewer.`); return false; }
         if (isEdit) {
           const patch = { name, shop_id: fd.shop_id, platform: fd.platform };
           if (name !== t.name) patch.name_source = 'backoffice';

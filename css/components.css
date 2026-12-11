@@ -81,12 +81,6 @@
   width: 100%;
 }
 
-.btn-link {
-  background: none; border: none; padding: 0; cursor: pointer;
-  color: var(--primary-text); font: inherit; font-weight: 600; text-decoration: none;
-}
-.btn-link:hover { text-decoration: underline; }
-
 .btn-icon {
   background: transparent;
   border: none;
@@ -1307,14 +1301,61 @@ input:focus, select:focus, textarea:focus {
 /* ==========================================================================
    Shift report (modal) - see js/views/shifts.js openShiftReportModal()
    ========================================================================== */
-.shift-row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--border-subtle); font-size: 0.9rem; }
-.shift-row > span:first-child { color: var(--text-muted); }
-.shift-row > span:last-child { text-align: right; }
-.shift-empty { padding: 12px 0; color: var(--text-muted); margin: 0; font-size: 0.875rem; }
-.shift-report .shift-row { border-bottom: none; padding: 5px 0; }
-.rcpt-h4-report { font-size: var(--text-sm); font-weight: 700; color: var(--primary-text); margin: var(--space-4) 0 4px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 4px; }
-.rcpt-h4-report:first-of-type { margin-top: var(--space-3); }
+.modal-report { padding: var(--space-8) !important; }
+.modal-report .modal-head { justify-content: center; border-bottom: none; margin-bottom: var(--space-5); padding-bottom: 0; }
+.modal-report .modal-title { font-size: var(--text-base); }
+.modal-report .modal-head .btn-icon { position: absolute; top: var(--space-3); right: var(--space-3); }
+.sr-section { border-top: 1px dashed var(--border-strong); padding: var(--space-3) 0; }
+.sr-section:last-child { border-bottom: 1px dashed var(--border-strong); }
+.sr-section h4 { margin: 0 0 var(--space-1); font-size: var(--text-base); font-weight: 500; color: var(--report-heading); }
+.sr-row { display: flex; justify-content: space-between; gap: var(--space-3); padding: 5px 0; font-size: var(--text-base); color: var(--text-main); }
+.sr-row > span:last-child { text-align: right; white-space: nowrap; }
+.sr-strong { font-weight: 700; }
+.sr-time { display: inline-block; min-width: 76px; }
+.shift-empty { padding: var(--space-2) 0; color: var(--text-muted); margin: 0; font-size: var(--text-base); }
 .variance-flag { width: 14px; height: 14px; vertical-align: -2px; margin-left: 2px; }
+
+/* ==========================================================================
+   Report list (Receipts, Shifts) - see js/components/ReportTable.js
+   ========================================================================== */
+.rt-filters { align-items: center; }
+.date-field { display: inline-flex; align-items: center; gap: var(--space-3); min-width: 300px; padding: 6px 0; background: none; border: none; border-bottom: 1px solid var(--border-subtle); color: var(--text-main); font: inherit; font-size: var(--text-base); cursor: pointer; }
+.date-field svg { width: 18px; height: 18px; color: var(--text-muted); }
+.rt-card { padding: var(--space-6) var(--space-8); overflow: visible; }
+.rt-toolbar, .rt-left, .rt-right, .rt-footer { display: flex; align-items: center; gap: var(--space-2); }
+.rt-toolbar { justify-content: space-between; flex-wrap: wrap; margin-bottom: var(--space-3); min-height: 40px; }
+.rt-left { gap: var(--space-3); }
+.rt-right { margin-left: auto; }
+.rt-pop-wrap { position: relative; }
+.rt-export { display: inline-flex; align-items: center; gap: var(--space-4); background: none; border: none; padding: 8px 0; margin-right: var(--space-2); font: inherit; font-size: var(--text-base); font-weight: 500; color: var(--text-secondary); cursor: pointer; }
+.rt-export svg { width: 16px; height: 16px; }
+.rt-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: none; border-radius: 50%; background: none; color: var(--text-muted); cursor: pointer; }
+.rt-icon:hover:not(:disabled) { background: var(--bg-hover); color: var(--primary-text); }
+.rt-icon:disabled { opacity: 0.35; cursor: default; }
+.rt-icon svg { width: 20px; height: 20px; }
+.rt-search { max-width: 220px; padding: 6px 10px; font-size: var(--text-sm); }
+.rt-menu-left { left: 0; right: auto; min-width: 140px; }
+.rt-columns { max-height: 260px; overflow-y: auto; min-width: 220px; }
+.rt-columns label { display: flex; align-items: center; gap: var(--space-3); padding: 9px 12px; margin: 0; font-size: var(--text-base); font-weight: 400; color: var(--text-main); text-transform: none; cursor: pointer; white-space: nowrap; }
+.rt-columns input { width: 16px; height: 16px; accent-color: var(--primary); }
+.rt-table { width: 100%; border-collapse: collapse; text-align: left; font-size: var(--text-base); color: var(--text-main); }
+.rt-table th { padding: 12px 16px 12px 0; font-size: var(--text-sm); font-weight: 600; color: var(--text-muted); border-bottom: 1px solid var(--border-subtle); white-space: nowrap; }
+.rt-table td { padding: 10px 16px 10px 0; border-bottom: 1px solid var(--border-subtle); line-height: 1.5; }
+.rt-table tbody tr:hover td { background: var(--bg-subtle); }
+.rt-table .rt-a-right { text-align: right; padding-right: var(--space-8); }
+.rt-table .rt-a-center { text-align: center; }
+.rt-view { background: none; border: none; padding: 0; font: inherit; color: var(--text-main); cursor: pointer; }
+.rt-view:hover { color: var(--primary-text); text-decoration: underline; }
+.rt-short { color: var(--color-danger); font-weight: 700; white-space: nowrap; }
+.rt-over { color: var(--color-warning); font-weight: 700; white-space: nowrap; }
+.rt-footer { justify-content: flex-end; flex-wrap: wrap; gap: var(--space-4); margin-top: var(--space-4); font-size: var(--text-sm); color: var(--text-muted); }
+.rt-footer label { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; font-weight: 400; }
+.rt-footer select { width: auto; padding: 4px 8px; }
+
+@media (max-width: 640px) {
+  .rt-card { padding: var(--space-4); }
+  .date-field { min-width: 0; }
+}
 
 
 /* ==========================================================================

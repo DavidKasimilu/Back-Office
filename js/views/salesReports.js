@@ -1,19 +1,21 @@
 import { emptyState, errorState, loadingState } from '../components/States.js';
 import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
-import { Modal } from '../components/Modal.js';
 import { renderDataTable } from '../components/DataTable.js';
 import { Toast } from '../components/Toast.js';
 import { Exporter } from '../components/Exporter.js';
 import { openReceiptDetail } from '../components/ReceiptViewer.js';
-import { renderShiftsPanel, openStartCloseModal } from './shifts.js';
+import { mount as mountShifts } from './shifts.js';
+import { mountReceipts } from './receipts.js';
 import { PieChart } from '../components/PieChart.js';
 import { scoped, NIL_UUID } from '../tenant.js';
 import { mountDateRangeFilter, startOfDayISO, endOfDayISO } from '../components/DateRangeFilter.js';
-import { canPerformAction } from '../components/permissions.js';
-import { confirmDialog } from '../components/Confirm.js';
 
 export async function mount(container, activeTab = 'sales-summary', queryParams = new URLSearchParams()) {
+  // Receipts and Shifts have their own page layout
+  if (activeTab === 'receipts') return mountReceipts(container, queryParams);
+  if (activeTab === 'shifts') return mountShifts(container);
+
   const currency = globalState.preferences?.currency || 'KES';
   let unsubs = [];
 
@@ -177,11 +179,6 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
         await renderSalesSummary(tableArea, chartArea);
         break;
 
-      case 'receipts':
-        currentReportTitle = 'Completed Receipts';
-        await renderReceipts(tableArea, chartArea);
-        break;
-
       case 'refunds':
         currentReportTitle = 'Refunds & Credit Notes Log';
         await renderRefunds(tableArea, chartArea);
@@ -215,35 +212,6 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
       case 'charges':
         currentReportTitle = 'Store Charges & Service Fees';
         await renderStoreChargesReport(tableArea, chartArea);
-        break;
-
-      case 'shifts':
-        currentReportTitle = 'Cashier Shift Audit Log';
-        actionArea.innerHTML = `
-          <button class="btn btn-primary" id="btn-open-shift">
-            <i data-lucide="key-round"></i> Start / Close Shift
-          </button>
-        `;
-        document.getElementById('btn-open-shift').onclick = () => openStartCloseModal({ onDone: () => loadView() });
-        await renderShiftsPanel(tableArea, {
-          from: dateStart,
-          to: dateEnd,
-          cashierId: selectedCashierId,
-          onRows: (rows) => {
-            currentReportData = rows;
-            currentReportColumns = [
-              { label: 'Cashier', key: 'staff' },
-              { label: 'Store', key: 'shop_name' },
-              { label: 'Opened At', key: 'opened_at' },
-              { label: 'Closed At', key: 'closed_at' },
-              { label: 'Opening Float', key: 'opening_cash' },
-              { label: 'Total Sales', key: 'total_sales' },
-              { label: 'Expected Cash', key: 'expected_cash' },
-              { label: 'Counted Cash', key: 'actual_cash' },
-              { label: 'Difference', key: 'cash_variance' },
-            ];
-          },
-        });
         break;
 
       case 'product-wise-receipts':
@@ -427,153 +395,6 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
       ],
       data: dayRows,
     });
-  }
-
-  async function renderReceipts(target, chartTarget) {
-    const canDeleteReceipts = canPerformAction('can_void_receipts');
-    let selectedIds = [];
-
-    // FIXED: Explicit foreign key relationship 'cashier:profiles!orders_cashier_id_fkey'
-    let query = supabase.from('orders')
-      .select('*, customers(name, phone), cashier:profiles!orders_cashier_id_fkey(full_name, email), payments(payment_method)')
-      .eq('is_deleted', false).order('created_at', { ascending: false });
-    query = applyBaseOrderFilters(query);
-
-    const { data: orders, error } = await query;
-    if (error) {
-      target.innerHTML = errorState(`${error.message}`);
-      return;
-    }
-
-    const paymentTypeOf = (o) => {
-      const methods = [...new Set((o.payments || []).map((p) => p.payment_method).filter(Boolean))];
-      if (!methods.length) return '-';
-      if (methods.length > 1) return 'Split';
-      return methods[0].charAt(0).toUpperCase() + methods[0].slice(1);
-    };
-
-    (orders || []).forEach((o) => { o.payment_type = paymentTypeOf(o); });
-    currentReportData = orders || [];
-    currentReportColumns = [
-      { label: 'Receipt #', key: 'receipt_no' },
-      { label: 'Date', key: 'created_at' },
-      { label: 'Total', key: 'total' },
-      { label: 'Payment type', key: 'payment_type' },
-      { label: 'Customer', key: 'customers' },
-      { label: 'Employee', key: 'cashier' },
-      { label: 'Refund/CN', key: 'order_status' },
-    ];
-
-    // Receipts-specific actions, next to the shared EXPORT dropdown
-    const actionArea = document.getElementById('sales-action-container');
-    if (actionArea) {
-      actionArea.innerHTML = `
-        ${canDeleteReceipts ? '<button type="button" id="btn-delete-multi-receipts" class="btn btn-danger btn-sm" disabled>DELETE MULTIPLE RECEIPTS</button>' : ''}
-        <button type="button" id="btn-import-receipts" class="btn btn-outline btn-sm"><i data-lucide="upload"></i> Import</button>
-      `;
-      if (window.lucide) window.lucide.createIcons({ root: actionArea });
-
-      document.getElementById('btn-import-receipts').onclick = () => openImportReceiptsModal(() => renderReceipts(target, chartTarget));
-
-      const deleteBtn = document.getElementById('btn-delete-multi-receipts');
-      if (deleteBtn) {
-        deleteBtn.onclick = async () => {
-          if (!selectedIds.length) return;
-          const ok = await confirmDialog({
-            title: 'Delete selected receipts?',
-            message: `${selectedIds.length} receipt(s) will be marked as deleted. This cannot be undone from here.`,
-            confirmLabel: 'Delete', danger: true,
-          });
-          if (!ok) return;
-          const { error: delErr } = await supabase.from('orders').update({
-            is_deleted: true, deleted_at: new Date().toISOString(), deleted_by: globalState.user?.id,
-          }).in('id', selectedIds);
-          if (delErr) { Toast.error(delErr.message); return; }
-          Toast.success(`${selectedIds.length} receipt(s) deleted.`);
-          renderReceipts(target, chartTarget);
-        };
-      }
-    }
-
-    renderDataTable({
-      targetId: 'sales-table-content',
-      selectable: canDeleteReceipts,
-      onSelectionChange: (ids) => {
-        selectedIds = ids;
-        const deleteBtn = document.getElementById('btn-delete-multi-receipts');
-        if (deleteBtn) deleteBtn.disabled = ids.length === 0;
-      },
-      columns: [
-        { label: 'Receipt #', key: 'receipt_no', render: (v) => `<strong>${v}</strong>` },
-        { label: 'Date', key: 'created_at', render: (d) => new Date(d).toLocaleString() },
-        { label: 'Total', key: 'total', render: (v) => `${Number(v).toLocaleString()} ${currency}` },
-        { label: 'Payment type', key: 'payments', render: (_v, row) => paymentTypeOf(row) },
-        { label: 'Customer', key: 'customers', render: (c) => c?.name || 'N/A' },
-        { label: 'Employee', key: 'cashier', render: (p) => p?.full_name || 'Staff' },
-        { label: 'Refund/CN', key: 'order_status', render: (s) => (s === 'refunded' ? 'Yes' : 'No') },
-      ],
-      data: orders || [],
-      actionLabel: 'View',
-      onAction: (a, id) => openReceiptDetail(id, { onChanged: () => renderReceipts(target, chartTarget) }),
-    });
-  }
-
-  // CSV import for receipts recorded elsewhere (e.g. a till that was offline) - expects a header
-  // row of: receipt_no,total,payment_method,customer_name,created_at
-  function openImportReceiptsModal(onImported) {
-    Modal.open({
-      title: 'Import receipts',
-      content: `
-        <div class="form-group">
-          <label>CSV file</label>
-          <input type="file" id="import-receipts-file" accept=".csv" />
-          <span class="form-hint">Columns: receipt_no, total, payment_method, customer_name, created_at (YYYY-MM-DD HH:MM)</span>
-        </div>
-        <div class="form-actions">
-          <button type="button" class="btn btn-primary" id="btn-run-import">Import</button>
-        </div>
-      `,
-    });
-
-    document.getElementById('btn-run-import').onclick = async () => {
-      const fileInput = document.getElementById('import-receipts-file');
-      const file = fileInput.files?.[0];
-      if (!file) { Toast.error('Choose a CSV file first.'); return; }
-
-      const text = await file.text();
-      const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-      if (lines.length < 2) { Toast.error('The file has no data rows.'); return; }
-
-      const headers = lines[0].split(',').map((h) => h.trim().toLowerCase());
-      const rows = lines.slice(1).map((line) => {
-        const cells = line.split(',').map((c) => c.trim());
-        const row = {};
-        headers.forEach((h, i) => { row[h] = cells[i]; });
-        return row;
-      });
-
-      let customerIdByName = {};
-      if (customersList.length) customerIdByName = Object.fromEntries(customersList.map((c) => [c.name?.toLowerCase(), c.id]));
-
-      const payload = rows.map((r) => ({
-        receipt_no: r.receipt_no || `IMP-${Date.now()}-${Math.round(Math.random() * 9999)}`,
-        total: Number(r.total || 0),
-        subtotal: Number(r.total || 0),
-        order_status: 'completed',
-        service_type: 'walk_in',
-        customer_id: r.customer_name ? (customerIdByName[r.customer_name.toLowerCase()] || null) : null,
-        created_at: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
-        shop_id: globalState.activeShop?.id,
-        cashier_id: globalState.user?.id,
-        synced_from_offline: true,
-      }));
-
-      const { error: importErr } = await supabase.from('orders').insert(payload);
-      if (importErr) { Toast.error(importErr.message); return; }
-      Toast.success(`Imported ${payload.length} receipt(s).`);
-      Modal.close();
-      onImported?.();
-    };
   }
 
   async function renderRefunds(target, chartTarget) {
@@ -1023,7 +844,34 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   }
 
   async function renderSalesByOrders(target, chartTarget) {
-    await renderReceipts(target, chartTarget);
+    let query = supabase.from('orders')
+      .select('*, customers(name), cashier:profiles!orders_cashier_id_fkey(full_name, email)')
+      .eq('is_deleted', false).order('created_at', { ascending: false });
+    query = applyBaseOrderFilters(query);
+    const { data: orders, error } = await query;
+    if (error) { target.innerHTML = errorState(`${error.message}`); return; }
+
+    currentReportData = orders || [];
+    currentReportColumns = [
+      { label: 'Receipt #', key: 'receipt_no' },
+      { label: 'Date', key: 'created_at' },
+      { label: 'Total', key: 'total' },
+      { label: 'Customer', key: 'customers' },
+      { label: 'Employee', key: 'cashier' },
+    ];
+    renderDataTable({
+      targetId: 'sales-table-content',
+      columns: [
+        { label: 'Receipt #', key: 'receipt_no', render: (v) => `<strong>${v}</strong>` },
+        { label: 'Date', key: 'created_at', render: (d) => new Date(d).toLocaleString() },
+        { label: 'Total', key: 'total', render: (v) => `${Number(v).toLocaleString()} ${currency}` },
+        { label: 'Customer', key: 'customers', render: (c) => c?.name || 'N/A' },
+        { label: 'Employee', key: 'cashier', render: (p) => p?.full_name || 'Staff' },
+      ],
+      data: orders || [],
+      actionLabel: 'View',
+      onAction: (a, id) => openReceiptDetail(id),
+    });
   }
 
   async function renderSalesByModifiers(target, chartTarget) {
