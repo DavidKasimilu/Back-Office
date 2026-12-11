@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="booting">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
@@ -39,6 +39,10 @@
   <link rel="stylesheet" href="css/components.css" />
 </head>
 <body>
+
+  <!-- Splash: covers everything until the session check decides sign-in vs. app (prevents the dashboard flashing before login) -->
+  <div id="boot-splash" aria-hidden="true"><img src="assets/logo.png" alt="" /></div>
+  <script>setTimeout(function(){document.documentElement.classList.remove("booting")},15000);</script>
 
   <!-- ========================================================================= -->
   <!-- 1. AUTHENTICATION SCREENS (Overlays)                                      -->

@@ -63,8 +63,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     tearDownAccessGuard();
     DeviceTracker.stopTracking();
     showAuthOverlay(true);
+  } finally {
+    endBoot();
   }
 });
+
+// Lift the startup splash once we know whether to show sign-in or the app.
+function endBoot() {
+  window.clearTimeout(bootSafetyTimer);
+  document.documentElement.classList.remove('booting');
+  const splash = document.getElementById('boot-splash');
+  if (splash) splash.remove();
+}
+// Safety net: if the session check hangs (bad network), show sign-in rather than a blank splash forever.
+const bootSafetyTimer = window.setTimeout(() => { showAuthOverlay(true); endBoot(); }, 12000);
 
 // =========================================================================
 // Backoffice access guard: if an admin turns Back office access off for this person's role
