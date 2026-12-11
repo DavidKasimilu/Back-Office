@@ -5,17 +5,16 @@ import { globalState } from '../state.js';
 import { Modal } from '../components/Modal.js';
 import { Toast } from '../components/Toast.js';
 import { scoped, NIL_UUID } from '../tenant.js';
+import { BarcodeGenerator } from '../components/BarcodeGenerator.js';
 
 export async function mount(container) {
   const currency = globalState.preferences?.currency || 'KES';
   let selectedProductIds = new Set();
   let unsubs = [];
 
-  // Helper to generate unique 13-digit EAN/UPC style barcode string
+  // New unique, valid EAN-13 (internal-use prefix 2, with check digit)
   function generateAutoBarcode() {
-    const timeStamp = Date.now().toString().slice(-9);
-    const randomDigits = Math.floor(1000 + Math.random() * 9000).toString();
-    return `${timeStamp}${randomDigits}`;
+    return BarcodeGenerator.generateEan13();
   }
 
   container.innerHTML = `
@@ -365,7 +364,7 @@ export async function mount(container) {
   // Print Barcode Popup Modal Action
   // =========================================================================
   async function openPrintBarcodesModal() {
-    let query = supabase.from('products').select('id, name, barcode, retail_price').eq('is_active', true).is('deleted_at', null);
+    let query = supabase.from('products').select('id, name, barcode, sku, retail_price').eq('is_active', true).is('deleted_at', null);
     query = scoped(query);
 
     const { data: products } = await query;
@@ -376,7 +375,7 @@ export async function mount(container) {
     }
 
     const optionsHtml = products.map((p) => 
-      `<option value="${p.id}">${p.name} (Barcode: ${p.barcode || 'N/A'})</option>`
+      `<option value="${p.id}">${BarcodeGenerator.esc(p.name)} (Barcode: ${BarcodeGenerator.esc(p.barcode || 'N/A')})</option>`
     ).join('');
 
     Modal.open({
@@ -391,11 +390,13 @@ export async function mount(container) {
             <label>Number of Barcode Labels</label>
             <input type="number" id="barcode-print-count" value="1" min="1" max="100" required />
           </div>
+          ${BarcodeGenerator.sizePickerHtml('print-label-size')}
           <button type="submit" class="btn btn-primary btn-block">
             <i data-lucide="printer"></i> Print
           </button>
         </form>
       `,
+      onOpen: () => BarcodeGenerator.bindSizePicker('print-label-size'),
       onSubmit: async () => {
         const prodId = document.getElementById('barcode-select-product').value;
         const printCount = parseInt(document.getElementById('barcode-print-count').value) || 1;
@@ -403,31 +404,8 @@ export async function mount(container) {
         const prod = products.find((p) => p.id === prodId);
         if (!prod) return;
 
-        const printWindow = window.open('', '_blank');
-        const barcodeCode = prod.barcode || generateAutoBarcode();
-
-        let labelsMarkup = '';
-        for (let i = 0; i < printCount; i++) {
-          labelsMarkup += `
-            <div style="border:1px dashed #000; padding:8px; text-align:center; width:180px; display:inline-block; margin:6px; font-family:sans-serif;">
-              <strong style="font-size:12px; display:block; text-transform:uppercase;">${prod.name}</strong>
-              <div style="font-size:18px; letter-spacing:4px; font-family:'Courier New', monospace; font-weight:bold; margin:6px 0;">*${barcodeCode}*</div>
-              <span style="font-size:11px;">Price: ${Number(prod.retail_price || 0).toLocaleString()} ${currency}</span>
-            </div>
-          `;
-        }
-
-        printWindow.document.write(`
-          <html>
-            <head><title>Print Barcodes - ${prod.name}</title></head>
-            <body onload="window.print(); window.close();">
-              <div style="display:flex; flex-wrap:wrap; justify-content:flex-start;">
-                ${labelsMarkup}
-              </div>
-            </body>
-          </html>
-        `);
-        printWindow.document.close();
+        // Real Code 128 bars (same renderer as the Barcode Label Generator page)
+        BarcodeGenerator.printLabels(prod, printCount, currency, BarcodeGenerator.readSizePicker('print-label-size'));
       },
     });
   }
