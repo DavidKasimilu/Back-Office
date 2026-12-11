@@ -48,13 +48,18 @@ export const BarcodeGenerator = {
   },
 
   // New unique, valid EAN-13 for in-store use.
-  // Prefix 2 (200-299) is the GS1 range reserved for internal / store use, so these
-  // numbers can never clash with a real manufacturer's barcode.
-  // Layout: 2 + 9 digits of a millisecond clock + 2 random digits + check digit.
+  // Prefixes 20-29 are the GS1 range reserved for internal / store use, so these numbers can
+  // never clash with a manufacturer's barcode. The prefix is chosen so it never matches the
+  // shop's "Embedded barcodes" prefix (scale / weight / price barcodes, default "20"),
+  // otherwise the POS would try to read the product code as a weight or price.
+  // Layout: 2-digit prefix + 8 digits of a millisecond clock + 2 random digits + check digit.
   generateEan13() {
-    const clock = String(Date.now() % 1e9).padStart(9, '0');
+    const embedded = String(globalState.features?.embedded_barcodes_config?.prefix || '20');
+    const prefix = ['29', '28', '27', '26', '25', '24', '23', '22', '21', '20']
+      .find((p) => !embedded.startsWith(p) && !p.startsWith(embedded)) || '29';
+    const clock = String(Date.now() % 1e8).padStart(8, '0');
     const rand = String(Math.floor(Math.random() * 100)).padStart(2, '0');
-    const first12 = `2${clock}${rand}`;
+    const first12 = `${prefix}${clock}${rand}`;
     return `${first12}${this.ean13CheckDigit(first12)}`;
   },
 
