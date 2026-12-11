@@ -1,157 +1,184 @@
-# QuickSell POS | Backoffice Portal
+<div align="center">
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Version](https://img.shields.io/badge/version-1.0.0-teal.svg)
-![Platform](https://img.shields.io/badge/platform-Web%20%7C%20Mobile%20%7C%20Desktop-informational.svg)
+<img src="assets/logo.png" alt="QuickSell POS" height="72" />
 
-**QuickSell POS Backoffice Portal** is a modern, responsive web application designed for point-of-sale management, inventory tracking, multi-branch control, employee monitoring, and real-time transaction analytics. 
+# QuickSell POS Back Office
 
-Built around a grouped, collapsible side navigation (icon rail with flyouts on desktop, full drawer on phones), one page title per view, a single account menu, and a Light / Dark / System theme.
+Cloud back office for retail: products, stock, staff, shops and sales reports in one place.
 
----
+![Status](https://img.shields.io/badge/status-in%20development-orange?style=flat)
+![License](https://img.shields.io/badge/license-proprietary-lightgrey?style=flat)
+[![Website](https://img.shields.io/badge/quicksellke.com-0f766e?style=flat&logo=googlechrome&logoColor=white)](https://quicksellke.com)
 
-## 📸 Key Features
+![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=flat&logo=supabase&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat&logo=postgresql&logoColor=white)
+![Cloudflare](https://img.shields.io/badge/Cloudflare-F38020?style=flat&logo=cloudflare&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript%20ES%20Modules-F7DF1E?style=flat&logo=javascript&logoColor=black)
+![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=flat&logo=html5&logoColor=white)
+![Lucide](https://img.shields.io/badge/Lucide%20Icons-F56565?style=flat&logo=lucide&logoColor=white)
 
-- **Grouped Navigation:** Collapsible sidebar with one Reports group, role-aware (people only see pages their rights allow).
-- **Light / Dark / System Theme:** Semantic design tokens in `css/tokens.css`, applied before first paint so there is no flash.
-- **Real-Time Data Synchronization:** Instant updates for stock levels, sales orders, and receipts powered by Supabase WebSockets.
-- **Cashier Register (POS):** Fast-checkout cashier portal supporting barcoding, custom discount application, and customer receipt generation.
-- **Inventory & Stock Management:** Complete tracking of available inventory, Stock Adjustments (SA), Purchase Orders (PO), and Goods Received Notes (GRN).
-- **Analytics & KPI Dashboard:** Visual breakdown of Gross Sales, Net Sales, COGS, Gross Profit, and historical date filters (Today, Yesterday, Last 7 Days).
-- **Multi-Role Security:** Granular access permissions for Store Owners, Managers, and Cashiers.
-- **Multi-Currency & Regionalization:** Native support for KES, TZS, UGS, USD, localized date/time formatting, and multi-language setups.
+</div>
 
 ---
 
-## 🛠️ Tech Stack
+## About
 
-- **Frontend:** HTML5, Modern CSS3 (CSS Variables, Flexbox/Grid), Vanilla JavaScript (ES Modules)
-- **Icons:** [Lucide Icons](https://lucide.dev/)
-- **Typography:** [Inter (Google Fonts)](https://fonts.google.com/specimen/Inter)
-- **Backend & Database:** [Supabase](https://supabase.com/) (PostgreSQL, Realtime WebSockets, Authentication)
+QuickSell POS is a commercial point-of-sale platform for shops in Kenya and the wider region, built by **David Nkepe** and **Raphael Nkepe** (founders). This repository is the **Back Office**, the web app owners and managers use to run the business. It pairs with the QuickSell POS mobile register used by cashiers.
+
+The project is under active development. Features and screens change often.
+
+| | |
+|---|---|
+| Company | QuickSell POS |
+| Founders | David Nkepe, Raphael Nkepe |
+| Domain | [quicksellke.com](https://quicksellke.com) |
+| Status | In development, for commercial use |
 
 ---
 
-## 📂 Project Structure
+## What it does
+
+| Area | Includes |
+|---|---|
+| Dashboard | Gross and net sales, cost of goods, gross profit, date range filters |
+| Catalog | Products, categories, modifiers, units of measure, barcode and label printing (EAN-13 and Code 128) |
+| Inventory | Available stock, purchase orders, goods received, purchase returns, stock adjustments, transfers between shops, counts, productions, expiry and valuation reports |
+| Pricing | Price changes, pricing plans, discount plans, promotions, loyalty |
+| People | Customers, suppliers, employees, other staff, commissions, access rights per role |
+| Money | Shifts, debtors, customer credit settlements, supplier credit |
+| Settings | Shops and devices, receipts and payments, printers, embedded (scale) barcodes, appearance |
+| Audit | Access logs, deleted items with restore |
+
+Also included: multi-shop and multi-currency support, light, dark and system themes, and a command palette for quick search.
+
+---
+
+## Tech stack
+
+| Layer | Technology | Role |
+|---|---|---|
+| Frontend | Vanilla JavaScript (ES modules), HTML5, CSS | No framework and no build step |
+| Backend | Supabase | PostgreSQL, Auth, Realtime, Storage, Row Level Security |
+| Edge | Cloudflare Workers | Gateway proxy in front of Supabase |
+| Icons | Lucide 1.82.0 | Self-hosted in `assets/vendor/` |
+| Font | Inter | Google Fonts |
+
+### Techniques used
+
+- **ES modules, no bundler.** Every page is a native module, so the app runs from any static host.
+- **Hash router with lazy loading.** Each route loads its view with `import()` only when opened (`js/router.js`).
+- **Single shared state store.** `js/state.js` holds the session, active shop, features and preferences, and notifies the UI on change.
+- **Fail-closed multi-tenancy.** Queries go through `scoped()` in `js/tenant.js`. With no active shop they match nothing instead of returning everyone's rows. Supabase Row Level Security enforces the same rule in the database.
+- **Realtime updates.** Stock, orders and receipts refresh through Supabase Realtime subscriptions.
+- **Config-driven navigation and rights.** Menus come from one `NAV` config and each role only sees the pages its rights allow.
+- **Design tokens.** Colours, spacing and type live in `css/tokens.css`, which powers light and dark themes with no flash on load.
+- **Reusable components.** Modal, Toast, DataTable, document pages, receipt viewer and more live in `js/components/`.
+
+---
+
+## Architecture
 
 ```text
-QuickSellPOS/
-├── index.html              # Single-page app entry point (applies the saved theme before first paint)
-├── css/
-│   ├── tokens.css          # Design tokens: colours (light + dark), spacing, radius, type, breakpoint scale
-│   ├── layout.css          # App shell: navigation, top bar, responsive rules
-│   └── components.css      # Buttons, tables, cards, forms, states
-├── js/
-│   ├── app.js / auth.js / router.js / state.js / theme.js / nav.js / supabaseClient.js
-│   ├── components/         # Reusable UI (Modal, Toast, DataTable, States, DocPage, ...)
-│   └── views/              # One file per page (settings/ holds the Settings panes)
-├── assets/
-│   ├── vendor/             # Pinned third-party scripts (Lucide 1.82.0, self-hosted)
-│   └── favicon/, logo.png
-├── gateway/                # Cloudflare Worker reference (Supabase proxy)
-├── qa/audit.mjs            # Static QA: node qa/audit.mjs
-└── README.md
+Browser (Back Office, static files on quicksellke.com)
+        |
+        |  supabase-js
+        v
+Cloudflare Worker (gateway)
+  - allows only /rest, /auth, /realtime, /storage and /functions
+  - rejects requests from other origins
+  - always sends the public anon key; the user's own token passes through untouched
+        |
+        v
+Supabase (PostgreSQL + Auth + Realtime + Storage, Row Level Security on every table)
 ```
 
-### Quality checks
-
-Run `node qa/audit.mjs` before every release. It fails on CRLF line endings, `@latest` CDN scripts,
-missing imports, undefined CSS variables, dead CSS classes, off-scale breakpoints and nav links without a route.
-Rules of thumb: no raw hex colours or new inline `style=""` in views (use tokens and classes), and
-use only the breakpoints listed at the top of `css/tokens.css`.
+The browser never talks to Supabase directly and never holds the project key. The `service_role` key must never be placed in this app or in the Worker.
 
 ---
 
-## 🚀 Getting Started
+## Project structure
 
-### Prerequisites
-
-- A modern web browser (Chrome, Safari, Brave, Edge, Firefox).
-- A local web server environment (e.g., VS Code *Live Server*, `http-server`, or Nginx).
-
-### Installation & Setup
-
-1. **Clone or Download the Repository:**
-   ```bash
-   git clone https://github.com/davidkasimilu/QuickSellPOS.git
-   cd QuickSellPOS
-   ```
-
-2. **Configure Supabase Credentials:**
-   Ensure your Supabase project URL and API key are configured in `js/supabaseClient.js`:
-   ```javascript
-   import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-
-   const SUPABASE_URL = 'YOUR_SUPABASE_PROJECT_URL';
-   const SUPABASE_ANON_KEY = 'YOUR_SUPABASE_ANON_KEY';
-
-   export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-   ```
-
-3. **Launch the Portal:**
-   Run a local development server or open `index.html` via your local web server.
+```text
+.
+|-- index.html              App entry point
+|-- CNAME                   Custom domain (quicksellke.com)
+|-- css/                    tokens.css, layout.css, components.css
+|-- js/
+|   |-- app.js, auth.js, router.js, nav.js, state.js, tenant.js, theme.js, supabaseClient.js
+|   |-- components/         Reusable UI
+|   `-- views/              One file per page (settings/ holds the settings panes)
+|-- assets/                 Logo, favicons, vendor/ (self-hosted Lucide)
+|-- gateway/                Cloudflare Worker source
+|-- qa/audit.mjs            Static quality checks
+`-- docs/UI-PATTERNS.md     UI conventions for contributors
+```
 
 ---
 
-## 📱 Mobile & Desktop Navigation
+## Getting started
 
-The interface adapts dynamically across screen widths:
-- **Desktop View:** The side navigation rail stays sticky on the left margin, giving maximum horizontal space to data tables and sales analytics.
-- **Mobile View ($< 768\text{px}$):** The side navigation adapts cleanly, sliding over smoothly or displaying flyout submenus directly adjacent to the active menu icon without obscuring main content views.
+### Requirements
 
----
+- A modern browser
+- Node.js (only for the quality check and a quick local server)
+- A Supabase project and a Cloudflare account
 
-## 📄 License
+### 1. Deploy the gateway
 
-Distributed under the MIT License. See `LICENSE` for more information.
+Create a Cloudflare Worker from `gateway/cloudflare-worker.js` and set these variables:
 
----
-
-## 👨‍💻 Author & Support
-
-Developed and maintained by **David Kasimilu**.
-
-For inquiries, support, or bug reporting, feel free to open an issue or reach out directly.
-
-## UI patterns (use these instead of inline styles)
-
-| Need | Use |
+| Variable | Value |
 |---|---|
-| Page title | Set by the router in the top bar. Do **not** add an `<h3>` title inside a view. |
-| Counts + actions row | `<div class="page-bar"><div class="page-bar-meta">…</div><div class="page-bar-actions">…</div></div>` - at most one `btn-primary` |
-| Buttons | `btn btn-primary` / `btn btn-outline` / `btn btn-danger` (+ `btn-sm`). Icons in buttons need no inline size. |
-| Loading / empty / error | `loadingState()`, `emptyState({icon,title,text})`, `errorState(msg)` from `components/States.js` |
-| Confirmation | `if (!(await confirmDialog({ title, message, confirmLabel, danger }))) return;` from `components/Confirm.js` |
-| Dialogs | `Modal.open({ title, content, onSubmit, onClose })` (Esc / outside-click / X all close it) |
-| Forms in dialogs | `.form-grid` (2 columns, `.span-2` for full width). Submit button: `btn btn-primary btn-block mt-2`. Use `.form-actions` only for footers with several buttons (e.g. confirmations). |
-| Money actions | Say what happens: **Record payment**, **Record customer payment**. Titles match the button. |
-| Document pages (PO, GRN, PRN, SA, TOG, counts) | Styles live in `css/components.css` under "Document pages" (`.doc-head`, `.doc-card`, `.doc-lines`, `.doc-footer`...). `ensureDocStyles()` in `DocPage.js` is a no-op kept for old callers. |
-| Report pages with several views | One page, several `.tab`s, each route picks its default tab by the route hash (4th argument of `mount`). Actions for the selected tab go in `.tabs-actions`. |
-| Layout helpers | `.row`, `.row-sm`, `.row-center`, `.row-between`, `.stack`, `.grow`, `.table-wrap`, `.tabs`, `.text-muted`, `.text-right` |
-| Colours / spacing | Only the variables in `css/tokens.css`. Never raw hex. |
-| Filter one list (All / Products / Categories) | `<div class="segmented"><button class="seg active">…</button></div>` in `.page-bar-meta` - filters are not actions |
-| Sub-pages of one page | `<div class="tabs"><button class="tab active">…</button></div>` |
-| Search in a list | `<input type="search" class="page-search">` in `.page-bar-meta` |
-| Counts | `plural(n, 'item')` from `components/plural.js` ("1 item", "3 items") |
-| Wording | Sentence case. Records (product, customer): **Add X**. Documents (PO, GRN, transfer, count): **New X**. Dialog title: **Add X** / **Edit X**. Submit: **Save**. |
-| Report / list filters | `<div class="filter-bar">` with `.filter-field` (`.field-label` + control) on the left and `.filter-actions` (exports) on the right. Filters apply as soon as they change; there is no Apply button. |
-| Metric cards | `.kpi-grid` > `.kpi-card` (`.kpi-label`, `.kpi-value`, optional `num-primary` / `num-danger`) |
-| Document list header | Same `.page-bar` as every list: count badge on the left, **New X** on the right. The title lives in the top bar, never in the page. |
-| Actions that belong to a tab | `<div class="tabs-actions">` as the last child of `.tabs` |
-| Status badges | `badge badge-teal` / `badge-danger` / `badge-warning` / `badge-neutral` |
-| Second line under a name | `<div class="sub-line">` |
-| Product / item thumbnail | `<img class="thumb">` or `<div class="thumb thumb-empty">` |
-| Navigation | Add one line to `NAV` in `js/nav.js` and a route in `js/router.js`. |
-| "..." row menu | `kebabHtml(id, items)` + `bindKebabs(root, onAct)` from `components/Kebab.js` - one implementation, do not re-copy it into a view. |
-| Account / store / theme | One avatar button, top-bar far right (`#top-bar-account`, rendered by `nav.js`). There is no second copy in the sidebar - don't add one. |
-| Global search | `components/CommandPalette.js` - `openSearchModal()`. Indexes `NAV` (nav.js) and Settings `GROUPS` (settings.js) automatically; add a page there, not here. |
-| Receipt detail | `components/ReceiptViewer.js` - `openReceiptDetail(orderId, { onChanged })`. Slides in from the right (`.drawer-panel`); don't build a second receipt modal. |
+| `SUPABASE_URL` | Your project URL, for example `https://xxxx.supabase.co` |
+| `SUPABASE_ANON_KEY` | The public anon key |
+| `ALLOWED_ORIGINS` | Comma separated list, for example `https://quicksellke.com,http://localhost:8080` |
 
-Exception: `confirm()` is intentionally kept for the "discard unsaved changes?" navigation guards, because they must answer synchronously.
+### 2. Point the app at the gateway
 
-## Navigation model
+In `js/supabaseClient.js`, set `PROXY_GATEWAY_URL` to your Worker URL.
 
-- **Rail** (always visible, left): burger on top, then one icon per section. Clicking an icon opens a floating list of that section's pages. Picking a page, clicking outside, or pressing Esc closes it.
-- **Drawer** (burger): the full labelled menu, slides over the page. Picking a page, clicking outside, or pressing Esc retracts it.
-- **Phones / tablets (< 1024px):** no rail; the burger in the top bar opens the drawer.
-- Everything is generated from the `NAV` config in `js/nav.js`, and a role only sees pages its rights allow.
+### 3. Run locally
+
+No build step. Serve the folder with any static server:
+
+```bash
+npx http-server -p 8080
+```
+
+Then open `http://localhost:8080`. Make sure this address is listed in `ALLOWED_ORIGINS`.
+
+### 4. Check quality before a release
+
+```bash
+node qa/audit.mjs
+```
+
+It flags missing imports, undefined CSS variables, dead CSS classes, off-scale breakpoints, unpinned CDN scripts and navigation links without a route.
+
+---
+
+## Deployment
+
+The app is plain static files, hosted on the custom domain in `CNAME`. Deploy by publishing the repository contents. The Worker is deployed separately in Cloudflare.
+
+---
+
+## Contributing
+
+This is a private commercial project. Team members should follow [docs/UI-PATTERNS.md](docs/UI-PATTERNS.md): use design tokens instead of raw colours, shared components instead of inline styles, and the existing labels and button conventions.
+
+---
+
+## License
+
+Proprietary. Copyright QuickSell POS. All rights reserved. No part of this software may be copied, modified or distributed without written permission from the founders.
+
+---
+
+<div align="center">
+
+**QuickSell POS** &nbsp;|&nbsp; [quicksellke.com](https://quicksellke.com)
+
+Founders: David Nkepe and Raphael Nkepe
+
+</div>
