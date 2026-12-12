@@ -21,12 +21,13 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   const currency = globalState.preferences?.currency || 'KES';
   let unsubs = [];
 
-  // Default: Today. The calendar button next to it picks a single day or a range.
+  // Default: the 1st of this month up to today. The calendar button next to it picks a single day or a range.
   const todayLocal = new Date();
   const pad2 = (n) => String(n).padStart(2, '0');
   const todayYmd = `${todayLocal.getFullYear()}-${pad2(todayLocal.getMonth() + 1)}-${pad2(todayLocal.getDate())}`;
+  const monthStartYmd = `${todayLocal.getFullYear()}-${pad2(todayLocal.getMonth() + 1)}-01`;
 
-  let dateStart = todayYmd;
+  let dateStart = monthStartYmd;
   let dateEnd = todayYmd;
   let selectedCustomerId = 'ALL';
   let selectedCashierId = 'ALL';
