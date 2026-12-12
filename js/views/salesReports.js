@@ -7,9 +7,11 @@ import { Exporter } from '../components/Exporter.js';
 import { openReceiptDetail } from '../components/ReceiptViewer.js';
 import { mount as mountShifts } from './shifts.js';
 import { mountReceipts } from './receipts.js';
+import { mountRefunds } from './refundsReport.js';
+import { mountSalesByProduct } from './salesByProduct.js';
 import { PieChart } from '../components/PieChart.js';
 import { enhanceSelect } from '../components/FilterSelect.js';
-import { esc } from '../components/format.js';
+import { esc, ymd } from '../components/format.js';
 import { scoped, NIL_UUID } from '../tenant.js';
 import { mountDateRangeFilter, startOfDayISO, endOfDayISO } from '../components/DateRangeFilter.js';
 
@@ -17,6 +19,8 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   // Receipts and Shifts have their own page layout
   if (activeTab === 'receipts') return mountReceipts(container, queryParams);
   if (activeTab === 'shifts') return mountShifts(container);
+  if (activeTab === 'refunds') return mountRefunds(container);
+  if (activeTab === 'sales-by-product') return mountSalesByProduct(container);
 
   const currency = globalState.preferences?.currency || 'KES';
   let unsubs = [];
@@ -180,16 +184,6 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
         await renderSalesSummary(tableArea, chartArea);
         break;
 
-      case 'refunds':
-        currentReportTitle = 'Refunds & Credit Notes Log';
-        await renderRefunds(tableArea, chartArea);
-        break;
-
-      case 'sales-by-product':
-        currentReportTitle = 'Sales Distribution by Product';
-        await renderSalesByProduct(tableArea, chartArea);
-        break;
-
       case 'sales-by-category':
         currentReportTitle = 'Sales Distribution by Category';
         await renderSalesByCategory(tableArea, chartArea);
@@ -309,7 +303,7 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
     // Per-day rollup first (drives both the totals and the breakdown table below)
     const byDay = {};
     (orders || []).forEach((o) => {
-      const day = new Date(o.created_at).toISOString().slice(0, 10);
+      const day = ymd(new Date(o.created_at));        // the local day, so late-night sales land on the right date
       const d = (byDay[day] ||= { date: day, grossSales: 0, refunds: 0, discount: 0, taxes: 0, charges: 0, productCost: 0 });
       d.grossSales += Number(o.total || 0);
       d.discount += Number(o.discount_amount || 0);
@@ -384,7 +378,7 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
     renderDataTable({
       targetId: 'sales-summary-daily',
       columns: [
-        { label: 'Date', key: 'date', render: (d) => new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }) },
+        { label: 'Date', key: 'date', render: (d) => new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { year: 'numeric', month: '2-digit', day: '2-digit' }) },
         { label: 'Gross sales', key: 'grossSales', render: (v) => fmt(v) },
         { label: 'Refunds', key: 'refunds', render: (v) => fmt(v) },
         { label: 'Discount', key: 'discount', render: (v) => fmt(v) },
@@ -395,82 +389,6 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
         { label: 'Gross profit', key: 'grossProfit', render: (v) => fmt(v) },
       ],
       data: dayRows,
-    });
-  }
-
-  async function renderRefunds(target, chartTarget) {
-    // FIXED: Explicit foreign key relationship 'cashier:profiles!orders_cashier_id_fkey'
-    let query = supabase.from('orders').select('*, customers(name), cashier:profiles!orders_cashier_id_fkey(full_name, email)').eq('order_status', 'refunded').order('created_at', { ascending: false });
-    query = applyBaseOrderFilters(query);
-
-    const { data: refunds, error } = await query;
-    if (error) {
-      target.innerHTML = errorState(`${error.message}`);
-      return;
-    }
-
-    currentReportData = refunds || [];
-    currentReportColumns = [
-      { label: 'Receipt #', key: 'receipt_no' },
-      { label: 'Date', key: 'created_at' },
-      { label: 'Customer', key: 'customers' },
-      { label: 'Staff', key: 'cashier' },
-      { label: 'Refund Total', key: 'total' }
-    ];
-
-    renderDataTable({
-      targetId: 'sales-table-content',
-      columns: [
-        { label: 'Refund Receipt', key: 'receipt_no', render: (v) => `<strong>${v}</strong>` },
-        { label: 'Timestamp', key: 'created_at', render: (d) => new Date(d).toLocaleString() },
-        { label: 'Customer', key: 'customers', render: (c) => c?.name || 'Walk-in' },
-        { label: 'Issued By', key: 'cashier', render: (p) => p?.full_name || 'Staff' },
-        { label: 'Refund Amount', key: 'total', render: (v) => `<span class="num-danger fw-semibold">-${Number(v).toLocaleString()} ${currency}</span>` },
-      ],
-      data: refunds || [],
-      actionLabel: 'View',
-      onAction: (a, id) => openReceiptDetail(id),
-    });
-  }
-
-  async function renderSalesByProduct(target, chartTarget) {
-    let query = supabase.from('order_items').select('product_name, quantity, total, orders!inner(shop_id, created_at, customer_id, cashier_id, is_deleted)').eq('orders.is_deleted', false);
-    query = query.eq('orders.shop_id', globalState.activeShopId || NIL_UUID);
-    if (dateStart) query = query.gte('orders.created_at', startOfDayISO(dateStart));
-    if (dateEnd) query = query.lte('orders.created_at', endOfDayISO(dateEnd));
-
-    const { data, error } = await query;
-    if (error) {
-      target.innerHTML = errorState(`${error.message}`);
-      return;
-    }
-
-    const map = {};
-    data?.forEach((i) => {
-      if (!map[i.product_name]) map[i.product_name] = { name: i.product_name, qty: 0, revenue: 0 };
-      map[i.product_name].qty += Number(i.quantity || 0);
-      map[i.product_name].revenue += Number(i.total || 0);
-    });
-
-    const rows = Object.values(map);
-    currentReportData = rows;
-    currentReportColumns = [
-      { label: 'Product Name', key: 'name' },
-      { label: 'Units Sold', key: 'qty' },
-      { label: 'Revenue', key: 'revenue' }
-    ];
-
-    const chartSeries = rows.sort((a, b) => b.revenue - a.revenue).slice(0, 6).map(r => ({ label: r.name, value: r.revenue }));
-    PieChart.render(chartTarget, chartSeries, { title: 'Top Products Revenue Contribution', currency });
-
-    renderDataTable({
-      targetId: 'sales-table-content',
-      columns: [
-        { label: 'Product Name', key: 'name', render: (v) => `<strong>${v}</strong>` },
-        { label: 'Units Sold', key: 'qty' },
-        { label: 'Total Revenue', key: 'revenue', render: (v) => `${Number(v).toLocaleString()} ${currency}` },
-      ],
-      data: rows,
     });
   }
 
