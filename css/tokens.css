@@ -68,6 +68,26 @@
   --color-warning-border: #fde68a;
   --color-warning-text: #b45309;
 
+  /* ---- Top bar + rail (blue bar, muted icons) ------------------------ */
+  --topbar-bg: #0d2ca8;
+  --topbar-text: #ffffff;
+  --topbar-hover: rgba(255, 255, 255, 0.14);
+  --topbar-field: rgba(255, 255, 255, 0.12);
+  --topbar-field-hover: rgba(255, 255, 255, 0.2);
+  --topbar-line: rgba(255, 255, 255, 0.28);
+  --rail-icon: #6b86ad;
+  --rail-icon-active: #3d5a8a;
+  --rail-marker: #0d2ca8;
+
+  /* ---- Dashboard chart series ----------------------------------------- */
+  --chart-gross: #42a5f5;
+  --chart-net: #66bb6a;
+  --chart-cost: #ab47bc;
+  --chart-profit: #ffa726;
+  --chart-discount: #42a5f5;
+  --chart-refund: #66bb6a;
+  --chart-grid: #e5e7eb;
+
   /* ---- Controls ------------------------------------------------------- */
   --switch-track: #cbd5e1;
   --switch-thumb: #ffffff;
@@ -172,6 +192,12 @@
   --color-warning-bg: rgba(245, 158, 11, 0.14);
   --color-warning-border: rgba(245, 158, 11, 0.35);
   --color-warning-text: #fcd34d;
+
+  --topbar-bg: #1b2f86;
+  --rail-icon: #8fa6c8;
+  --rail-icon-active: #c3d3ee;
+  --rail-marker: #6f8cf0;
+  --chart-grid: #25324a;
 
   --switch-track: #35466a;
   --switch-thumb: #e6edf7;

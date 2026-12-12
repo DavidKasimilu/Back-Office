@@ -229,7 +229,7 @@
     <!-- App Body -->
     <div class="main-content">
       
-      <!-- Top bar: nav toggle, "Section / Page" title (the one page title), search, account avatar (far right) -->
+      <!-- Top bar (blue): nav toggle, "Section / Page" title (the one page title), search pill (icon only on phones), account avatar (far right) -->
       <header class="top-bar">
         <div class="top-bar-left">
           <button class="sidebar-toggle" id="btn-toggle-sidebar" type="button" aria-label="Open menu" aria-expanded="false" aria-controls="sb-drawer">
@@ -243,9 +243,12 @@
         </div>
 
         <div class="top-bar-right">
-          <button type="button" class="top-avatar-btn" id="btn-top-search" aria-label="Search" title="Search (Ctrl+K)">
+          <button type="button" class="top-search" id="btn-top-search" aria-label="Search" aria-keyshortcuts="Control+K Meta+K" title="Search (Ctrl+K)">
             <i data-lucide="search"></i>
+            <span class="top-search-label">Search</span>
+            <kbd class="top-search-kbd">Ctrl+K</kbd>
           </button>
+          <span class="top-bar-sep" aria-hidden="true"></span>
           <div class="top-bar-account" id="top-bar-account"></div>
         </div>
       </header>

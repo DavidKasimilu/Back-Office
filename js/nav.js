@@ -269,9 +269,12 @@ const topAccountHtml = () => `
 // ---- account menu (one instance; placed next to whichever button opened it) ----
 const userMenuHtml = () => `
   <div class="um-head">
-    <div class="um-head-name" data-um-name>-</div>
-    <div class="um-head-email" data-um-email></div>
-    <div class="um-head-shop"><i data-lucide="store"></i><span data-um-shop></span></div>
+    <span class="um-avatar" data-um-avatar>?</span>
+    <div class="um-head-text">
+      <div class="um-head-name" data-um-role>-</div>
+      <div class="um-head-email" data-um-email></div>
+      <div class="um-head-shop"><i data-lucide="store"></i><span data-um-shop></span></div>
+    </div>
   </div>
   <div class="um-row">
     <span>Theme</span>
@@ -281,9 +284,8 @@ const userMenuHtml = () => `
       <button type="button" data-theme-set="system" aria-label="System" title="System">${icon('monitor')}</button>
     </div>
   </div>
-  <button type="button" class="um-item hidden" id="btn-open-profile" data-um-admin-only role="menuitem">${icon('circle-user-round')}<span>Profile &amp; preferences</span></button>
-  <div class="um-divider hidden" data-um-admin-only></div>
-  <button type="button" class="um-item um-danger" id="btn-logout" role="menuitem">${icon('log-out')}<span>Sign out</span></button>`;
+  <button type="button" class="um-item hidden" id="btn-open-profile" data-um-admin-only role="menuitem">${icon('user')}<span>My profile</span></button>
+  <button type="button" class="um-item um-danger" id="btn-logout" role="menuitem">${icon('log-out')}<span>Logout</span></button>`;
 
 // ---------------------------------------------------------------------------
 // Behaviour
@@ -433,14 +435,13 @@ function applyRights() {
 /* ---------- account ---------- */
 function updateUser(state) {
   const email = state.user?.email || '';
-  const name = state.profile?.full_name || email.split('@')[0] || 'Account';
-  const role = state.accessRole?.name || state.role || '';
+  const rawRole = (state.accessRole?.name || state.role || '').trim();
+  const role = rawRole ? rawRole.charAt(0).toUpperCase() + rawRole.slice(1) : 'Account';   // the avatar and menu show the ROLE (Admin, Owner, Cashier...), not the person's name
   const shopName = state.activeShop?.name || 'Main Branch';
-  document.querySelectorAll('[data-um-name]').forEach((e) => { e.textContent = name; });
+  document.querySelectorAll('[data-um-role]').forEach((e) => { e.textContent = role; });
   document.querySelectorAll('[data-um-email]').forEach((e) => { e.textContent = email; });
-  document.querySelectorAll('[data-um-role]').forEach((e) => { e.textContent = role ? role.charAt(0).toUpperCase() + role.slice(1) : ''; });
   document.querySelectorAll('[data-um-shop]').forEach((e) => { e.textContent = shopName; });
-  document.querySelectorAll('[data-um-avatar]').forEach((e) => { e.textContent = (name.trim()[0] || '?').toUpperCase(); });
+  document.querySelectorAll('[data-um-avatar]').forEach((e) => { e.textContent = role.charAt(0).toUpperCase(); });
   // Profile & preferences: business owner / administrators only. Hidden for every other employee (and until the role is known).
   const isOwnerOrAdmin = ['admin', 'owner'].includes(state.role);
   document.querySelectorAll('[data-um-admin-only]').forEach((e) => { e.classList.toggle('hidden', !isOwnerOrAdmin); });

@@ -1,11 +1,19 @@
 import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
-import { scoped, NIL_UUID } from '../tenant.js';
+import { scoped } from '../tenant.js';
+import { fetchAll } from '../components/format.js';
 import { mountDateRangeFilter, startOfDayISO, endOfDayISO } from '../components/DateRangeFilter.js';
+import { mountChart, sparkline, sparkBars, fmt2 } from '../components/DashCharts.js';
 
 // ---------------------------------------------------------------------------------------------
-// Dashboard: four headline numbers, a collapsed breakdown, a real sales trend and the top 5 products.
-// The date filter lives here in the page (not in the top bar).
+// Dashboard: date + time filters, four headline cards (Gross sales, Net sales, Cost of sales,
+// Gross profit), the Sales summary bars, and Discount / Cash refund with the Sales deduction lines.
+//
+// The numbers are worked out exactly like Sales > Sales summary, so both pages always agree:
+//   Gross sales  = total of completed and refunded receipts
+//   Net sales    = Gross sales - Cash refund - Discount
+//   Cost of sales= cost of the items on completed receipts
+//   Gross profit = Net sales - Cost of sales
 // ---------------------------------------------------------------------------------------------
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -13,319 +21,296 @@ const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 const localMidnight = (s) => new Date(`${s}T00:00:00`);
 const addDays = (s, n) => { const d = localMidnight(s); d.setDate(d.getDate() + n); return ymd(d); };
 const dayDiff = (a, b) => Math.round((localMidnight(b) - localMidnight(a)) / 864e5);   // whole local days, DST-safe
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
+const fieldDay = (iso) => localMidnight(iso).toLocaleDateString('en-US', { day: '2-digit', month: 'short', year: 'numeric' });
 const num = (v) => Number(v || 0);
-const money = (v) => num(v).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
-const hourLabel = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+const hourText = (h) => `${pad(h % 12 || 12)}:00 ${h < 12 ? 'AM' : 'PM'}`;
 
-// Totals for a list of orders (completed = sales, refunded = refunds)
-function summarize(orders) {
-  const s = { gross: 0, net: 0, discounts: 0, cogs: 0, refunds: 0, count: 0 };
-  (orders || []).forEach((o) => {
-    if (o.order_status === 'refunded') { s.refunds += num(o.total); return; }
-    if (o.order_status !== 'completed') return;
-    s.count += 1;
-    s.gross += num(o.total);
-    s.discounts += num(o.discount_amount);
-    s.net += num(o.subtotal);
-    (o.order_items || []).forEach((i) => { s.cogs += num(i.cost_price) * num(i.quantity || 1); });
-  });
-  s.profit = s.net - s.cogs;
-  s.avg = s.count ? s.net / s.count : 0;
-  return s;
-}
+const CARDS = [
+  { key: 'gross', title: 'Gross sales' },
+  { key: 'net', title: 'Net sales' },
+  { key: 'cost', title: 'Cost of sales' },
+  { key: 'profit', title: 'Gross profit' },
+];
+const legendItem = (key, name) => `<span class="dash-legend-item"><i class="dc-key dc-${key}"></i>${name}</span>`;
 
-// How the trend is grouped: hours for a single day, days up to ~2 months, weeks beyond that
-function bucketPlan(start, end) {
+// ---- how the charts are grouped: hours for one day, days up to ~2 months, weeks beyond ------------
+function bucketPlan(start, end, win) {
   const days = dayDiff(start, end) + 1;
-  if (days <= 1) return { unit: 'hour', count: 24 };
+  if (days <= 1) return { unit: 'hour', first: win.from, count: win.to - win.from + 1 };
   if (days <= 62) return { unit: 'day', count: days };
   return { unit: 'week', count: Math.ceil(days / 7) };
 }
 
-function bucketIndex(createdAt, start, unit) {
+function bucketIndex(createdAt, start, plan) {
   const d = new Date(createdAt);
-  if (unit === 'hour') return d.getHours();
+  if (plan.unit === 'hour') return d.getHours() - plan.first;
   const idx = dayDiff(start, ymd(d));
-  return unit === 'week' ? Math.floor(idx / 7) : idx;
+  return plan.unit === 'week' ? Math.floor(idx / 7) : idx;
 }
 
-function bucketSeries(orders, start, plan) {
-  const out = new Array(plan.count).fill(0);
-  (orders || []).forEach((o) => {
-    if (o.order_status !== 'completed') return;
-    const i = bucketIndex(o.created_at, start, plan.unit);
-    if (i >= 0 && i < plan.count) out[i] += num(o.subtotal);
+function categories(start, plan) {
+  return Array.from({ length: plan.count }, (_, i) => {
+    if (plan.unit === 'hour') {
+      const h = plan.first + i;
+      return { label: hourText(h), title: `${hourText(h)} - ${hourText((h + 1) % 24)}` };
+    }
+    const d = localMidnight(addDays(start, plan.unit === 'week' ? i * 7 : i));
+    const md = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    return { label: md, title: plan.unit === 'week' ? `Week of ${md}` : md };
   });
-  return out;
 }
 
-function bucketName(i, start, plan) {
-  if (plan.unit === 'hour') return `${hourLabel(i)} – ${hourLabel((i + 1) % 24)}`;
-  const d = localMidnight(addDays(start, plan.unit === 'week' ? i * 7 : i));
-  const base = d.toLocaleDateString(undefined, { weekday: plan.unit === 'day' ? 'short' : undefined, day: 'numeric', month: 'short' });
-  return plan.unit === 'week' ? `Week of ${base}` : base;
+function aggregate(orders, start, plan) {
+  const zeros = () => new Array(plan.count).fill(0);
+  const b = { gross: zeros(), discount: zeros(), refund: zeros(), cost: zeros() };
+  orders.forEach((o) => {
+    const i = bucketIndex(o.created_at, start, plan);
+    if (i < 0 || i >= plan.count) return;
+    b.gross[i] += num(o.total);
+    b.discount[i] += num(o.discount_amount);
+    if (o.order_status === 'refunded') {
+      b.refund[i] += num(o.total);
+    } else {
+      (o.order_items || []).forEach((it) => { b.cost[i] += num(it.cost_price) * num(it.quantity || 1); });
+    }
+  });
+  b.net = b.gross.map((g, i) => g - b.refund[i] - b.discount[i]);
+  b.profit = b.net.map((n, i) => n - b.cost[i]);
+  return b;
 }
 
-function axisLabel(i, start, plan) {
-  if (plan.unit === 'hour') return hourLabel(i).replace(' ', '');
-  const d = localMidnight(addDays(start, plan.unit === 'week' ? i * 7 : i));
-  return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+// ---- "All day / Custom period" dropdown ---------------------------------------------------------
+function mountTimeFilter(host, { onChange }) {
+  let custom = false; let from = 0; let to = 23; let open = false;
+
+  host.innerHTML = `
+    <button type="button" class="dash-field" aria-haspopup="true" aria-expanded="false">
+      <i data-lucide="clock"></i><span class="dash-field-text"></span><i class="dash-caret"></i>
+    </button>
+    <div class="dash-menu" hidden></div>`;
+  const btn = host.querySelector('.dash-field');
+  const text = host.querySelector('.dash-field-text');
+  const menu = host.querySelector('.dash-menu');
+
+  const options = (selected) => Array.from({ length: 24 }, (_, h) => `<option value="${h}"${h === selected ? ' selected' : ''}>${hourText(h)}</option>`).join('');
+
+  function paint() {
+    text.textContent = custom ? `${hourText(from)} - ${hourText(to)}` : 'All day';
+    menu.innerHTML = `
+      <label class="dash-radio"><input type="radio" name="dash-time-mode" value="all"${custom ? '' : ' checked'}><span>All day</span></label>
+      <label class="dash-radio"><input type="radio" name="dash-time-mode" value="custom"${custom ? ' checked' : ''}><span>Custom period</span></label>
+      ${custom ? `<div class="dash-time-pick">
+        <label class="dash-time-sel"><span>Start time</span><select data-time="from">${options(from)}</select></label>
+        <label class="dash-time-sel"><span>End time</span><select data-time="to">${options(to)}</select></label>
+      </div>` : ''}`;
+  }
+  function setOpen(on) {
+    open = on;
+    menu.hidden = !on;
+    btn.setAttribute('aria-expanded', String(on));
+  }
+  const fire = () => onChange(custom ? { from, to } : { from: 0, to: 23 });
+
+  btn.addEventListener('click', () => setOpen(!open));
+  menu.addEventListener('change', (e) => {
+    if (e.target.name === 'dash-time-mode') {
+      custom = e.target.value === 'custom';
+      paint();
+      if (!custom) setOpen(false);
+      fire();
+      return;
+    }
+    const which = e.target.dataset.time;
+    if (!which) return;
+    if (which === 'from') { from = Number(e.target.value); if (to < from) to = from; }
+    else { to = Number(e.target.value); if (from > to) from = to; }
+    paint();
+    menu.querySelector(`[data-time="${which}"]`)?.focus();
+    fire();
+  });
+  const onDoc = (e) => { if (open && !host.contains(e.target)) setOpen(false); };
+  const onKey = (e) => { if (open && e.key === 'Escape') { setOpen(false); btn.focus(); } };
+  document.addEventListener('click', onDoc);
+  document.addEventListener('keydown', onKey);
+
+  paint();
+  if (window.lucide) window.lucide.createIcons({ root: host });
+  return { destroy() { document.removeEventListener('click', onDoc); document.removeEventListener('keydown', onKey); } };
 }
 
 export async function mount(container) {
-  const currency = globalState.preferences?.currency || 'KES';
   const unsubs = [];
   let alive = true;
   let loadToken = 0;
-  let range = null;   // {start,end,label,startISO,endISO}
+  let loaded = false;
+  const todayYmd = ymd(new Date());
+  let range = { start: todayYmd, end: todayYmd, startISO: startOfDayISO(todayYmd), endISO: endOfDayISO(todayYmd) };
+  let win = { from: 0, to: 23 };
 
   container.innerHTML = `
-    <div class="dash-toolbar">
-      <span class="dash-updated" id="dash-updated"></span>
-      <div class="date-controls" id="dashboard-date-controls"></div>
+    <div class="dash-filters">
+      <div class="dash-filter" id="dash-date"></div>
+      <div class="dash-filter dash-filter--time" id="dash-time"></div>
     </div>
 
-    <div class="dash-kpis" id="dash-kpis">
-      ${['Net sales', 'Gross profit', 'Transactions', 'Average sale'].map((l, i) => `
-        <div class="kpi-card dash-kpi ${i === 0 ? 'dash-kpi--hero' : ''}">
-          <div class="kpi-label">${l}</div>
-          <div class="kpi-value" data-kpi="${i}"><span class="sk sk-line"></span></div>
-          <div class="dash-delta-row" data-delta="${i}"></div>
-        </div>`).join('')}
-    </div>
-
-    <details class="dash-breakdown">
-      <summary><span>Breakdown</span><i data-lucide="chevron-down"></i></summary>
-      <div class="dash-breakdown-grid">
-        <div><span>Gross sales</span><strong id="val-gross-sales">-</strong></div>
-        <div><span>Cost of sales</span><strong id="val-cogs">-</strong></div>
-        <div><span>Discounts</span><strong id="val-discounts">-</strong></div>
-        <div><span>Refunds</span><strong id="val-refunds" class="dash-neg">-</strong></div>
-      </div>
-    </details>
-
-    <div class="dash-grid">
-      <section class="chart-box dash-card">
-        <div class="dash-card-head">
-          <div>
-            <h3>Sales trend</h3>
-            <p class="dash-card-sub" id="trend-sub">&nbsp;</p>
+    <div class="dash-kpis">
+      ${CARDS.map((c) => `
+        <section class="dash-card dash-kpi" aria-label="${c.title}">
+          <div class="dash-kpi-main">
+            <h3 class="dash-card-title">${c.title}</h3>
+            <div class="dash-big" data-value="${c.key}"><span class="sk sk-line"></span></div>
+            <div class="dash-period" data-period></div>
           </div>
-          <div class="dash-legend" id="trend-legend"></div>
+          <div class="dash-kpi-spark" data-spark="${c.key}"></div>
+        </section>`).join('')}
+    </div>
+
+    <section class="dash-card dash-panel" aria-label="Sales summary">
+      <div class="dash-panel-head">
+        <div>
+          <h3 class="dash-panel-title">Sales summary</h3>
+          <div class="dash-period" data-period></div>
         </div>
-        <div id="sales-chart-body"><div class="sk sk-block"></div></div>
+        <div class="dash-legend">${legendItem('profit', 'Gross profit')}${legendItem('net', 'Net sales')}${legendItem('cost', 'Cost of sales')}${legendItem('gross', 'Gross sales')}</div>
+      </div>
+      <div id="dash-bars"></div>
+    </section>
+
+    <div class="dash-bottom">
+      <section class="dash-card dash-totals" aria-label="Discount and cash refund">
+        <div class="dash-total">
+          <div class="dash-total-main">
+            <h3 class="dash-card-title">Discount</h3>
+            <div class="dash-big" data-value="discount"><span class="sk sk-line"></span></div>
+            <div class="dash-period" data-period></div>
+          </div>
+          <div class="dash-total-spark" data-spark="discount"></div>
+        </div>
+        <div class="dash-total">
+          <div class="dash-total-main">
+            <h3 class="dash-card-title">Cash refund</h3>
+            <div class="dash-big" data-value="refund"><span class="sk sk-line"></span></div>
+            <div class="dash-period" data-period></div>
+          </div>
+          <div class="dash-total-spark" data-spark="refund"></div>
+        </div>
       </section>
 
-      <section class="chart-box dash-card">
-        <div class="dash-card-head">
-          <div><h3>Top products</h3><p class="dash-card-sub">By sales value</p></div>
+      <section class="dash-card dash-panel" aria-label="Sales deduction">
+        <div class="dash-panel-head">
+          <div>
+            <h3 class="dash-panel-title">Sales deduction</h3>
+            <div class="dash-period" data-period></div>
+          </div>
+          <div class="dash-legend">${legendItem('discount', 'Discount')}${legendItem('refund', 'Cash refund')}</div>
         </div>
-        <div id="top-products-body"><div class="sk sk-block"></div></div>
+        <div id="dash-lines"></div>
       </section>
     </div>
   `;
 
-  const $ = (sel) => container.querySelector(sel);
+  const $$ = (sel) => container.querySelectorAll(sel);
+  const barChart = mountChart(container.querySelector('#dash-bars'), 'bar');
+  const lineChart = mountChart(container.querySelector('#dash-lines'), 'line');
 
-  // ---- date filter (in the page; today by default) -------------------------------------------
-  const todayYmd = ymd(new Date());
-  range = { start: todayYmd, end: todayYmd, label: 'Today', startISO: startOfDayISO(todayYmd), endISO: endOfDayISO(todayYmd) };
-  mountDateRangeFilter($('#dashboard-date-controls'), {
-    onChange: (r) => { if (!r) return; range = r; loadMetrics(); },
+  const periodText = () => {
+    const day = range.start === range.end ? (range.start === todayYmd ? 'Today' : fieldDay(range.start)) : `${fieldDay(range.start)} - ${fieldDay(range.end)}`;
+    return win.from === 0 && win.to === 23 ? day : `${day}, ${hourText(win.from)} - ${hourText(win.to)}`;
+  };
+  const paintPeriod = () => { const t = periodText(); $$('[data-period]').forEach((e) => { e.textContent = t; }); };
+  paintPeriod();
+
+  // ---- filters -------------------------------------------------------------------------------
+  const dateFilter = mountDateRangeFilter(container.querySelector('#dash-date'), {
+    variant: 'dash',
+    onChange: (r) => { if (!r) return; range = r; paintPeriod(); load(); },
+  });
+  const timeFilter = mountTimeFilter(container.querySelector('#dash-time'), {
+    onChange: (w) => { win = w; paintPeriod(); load(); },
   });
 
-  // ---- data ------------------------------------------------------------------------------------
-  async function fetchOrders(startISO, endISO) {
-    let q = supabase.from('orders')
-      .select('id, subtotal, discount_amount, tax_amount, total, order_status, created_at, order_items ( cost_price, quantity )')
+  // ---- data ----------------------------------------------------------------------------------
+  async function fetchOrders({ startISO, endISO }) {
+    const { data, error } = await fetchAll(() => scoped(supabase.from('orders')
+      .select('id, created_at, total, discount_amount, order_status, order_items ( cost_price, quantity )')
       .eq('is_deleted', false)
-      .gte('created_at', startISO).lte('created_at', endISO);
-    q = scoped(q);
-    const { data, error } = await q;
+      .in('order_status', ['completed', 'refunded'])
+      .gte('created_at', startISO).lte('created_at', endISO))
+      .order('created_at', { ascending: true }).order('id', { ascending: true }));
     if (error) throw error;
-    return data || [];
+    return data;
   }
 
-  async function fetchTopProducts(startISO, endISO) {
-    const { data, error } = await supabase.from('order_items')
-      .select('product_name, quantity, total, orders!inner(shop_id, created_at, order_status, is_deleted)')
-      .eq('orders.is_deleted', false)
-      .eq('orders.order_status', 'completed')
-      .eq('orders.shop_id', globalState.activeShopId || NIL_UUID)
-      .gte('orders.created_at', startISO).lte('orders.created_at', endISO);
-    if (error) throw error;
-    const map = new Map();
-    (data || []).forEach((i) => {
-      const key = i.product_name || 'Unnamed item';
-      const row = map.get(key) || { name: key, qty: 0, revenue: 0 };
-      row.qty += num(i.quantity);
-      row.revenue += num(i.total);
-      map.set(key, row);
-    });
-    return [...map.values()].sort((a, b) => b.revenue - a.revenue).slice(0, 5);
-  }
-
-  async function loadMetrics() {
+  async function load() {
     const token = ++loadToken;
-    const { start, end, startISO, endISO } = range;
-
-    // Previous period = the same number of days right before the selected range
-    const days = dayDiff(start, end) + 1;
-    const prevStart = addDays(start, -days);
-    const prevEnd = addDays(start, -1);
-
     try {
-      const [orders, prevOrders, top] = await Promise.all([
-        fetchOrders(startISO, endISO),
-        fetchOrders(startOfDayISO(prevStart), endOfDayISO(prevEnd)),
-        fetchTopProducts(startISO, endISO),
-      ]);
+      const all = await fetchOrders(range);
       if (!alive || token !== loadToken) return;
-
-      const cur = summarize(orders);
-      const prev = summarize(prevOrders);
-      const prevName = days === 1 ? (start === todayYmd ? 'yesterday' : 'previous day') : 'previous period';
-
-      renderKpis(cur, prev, prevName);
-      renderBreakdown(cur);
-      renderTrend(orders, prevOrders, { start, prevStart, days, prevName });
-      renderTopProducts(top);
-
-      const u = $('#dash-updated');
-      if (u) u.textContent = `Updated ${new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`;
+      const orders = all.filter((o) => { const h = new Date(o.created_at).getHours(); return h >= win.from && h <= win.to; });
+      render(orders);
+      loaded = true;
     } catch (err) {
-      console.error('Failed to load dashboard metrics:', err);
+      console.error('Failed to load dashboard figures:', err);
       if (!alive || token !== loadToken) return;
-      const msg = `<div class="dash-empty">Could not load figures. Check your connection and try again.</div>`;
-      const a = $('#sales-chart-body'); if (a) a.innerHTML = msg;
-      const b = $('#top-products-body'); if (b) b.innerHTML = '';
+      if (!loaded) {
+        $$('[data-value]').forEach((e) => { e.textContent = '-'; });
+        const msg = '<div class="dash-error">Could not load figures. Check your connection and try again.</div>';
+        container.querySelector('#dash-bars').innerHTML = msg;
+        container.querySelector('#dash-lines').innerHTML = msg;
+      }
     }
   }
 
-  // ---- renderers -------------------------------------------------------------------------------
-  const withCur = (v) => `${money(v)}<small>${esc(currency)}</small>`;
+  // ---- render --------------------------------------------------------------------------------
+  function render(orders) {
+    const plan = bucketPlan(range.start, range.end, win);
+    const b = aggregate(orders, range.start, plan);
+    const cats = categories(range.start, plan);
 
-  function deltaBadge(curV, prevV, prevName) {
-    if (!prevV) return `<span class="dash-delta-note">No sales ${esc(prevName)}</span>`;
-    const pct = ((curV - prevV) / Math.abs(prevV)) * 100;
-    if (Math.abs(pct) < 0.05) return `<span class="dash-delta dash-delta--flat">0%</span><span class="dash-delta-note">vs ${esc(prevName)}</span>`;
-    const up = pct > 0;
-    const txt = `${up ? '▲' : '▼'} ${Math.abs(pct) >= 100 ? Math.round(Math.abs(pct)) : Math.abs(pct).toFixed(1)}%`;
-    return `<span class="dash-delta ${up ? 'dash-delta--up' : 'dash-delta--down'}">${txt}</span><span class="dash-delta-note">vs ${esc(prevName)}</span>`;
-  }
+    const put = (key, v) => { container.querySelector(`[data-value="${key}"]`).textContent = fmt2(v); };
+    ['gross', 'net', 'cost', 'profit', 'discount', 'refund'].forEach((k) => put(k, sum(b[k])));
 
-  function renderKpis(cur, prev, prevName) {
-    const items = [
-      { v: cur.net, p: prev.net, html: withCur(cur.net) },
-      { v: cur.profit, p: prev.profit, html: withCur(cur.profit) },
-      { v: cur.count, p: prev.count, html: String(cur.count) },
-      { v: cur.avg, p: prev.avg, html: withCur(cur.avg) },
-    ];
-    items.forEach((it, i) => {
-      const valEl = container.querySelector(`[data-kpi="${i}"]`);
-      const delEl = container.querySelector(`[data-delta="${i}"]`);
-      if (valEl) valEl.innerHTML = it.html;
-      if (delEl) delEl.innerHTML = deltaBadge(it.v, it.p, prevName);
+    CARDS.forEach((c) => {
+      container.querySelector(`[data-spark="${c.key}"]`).innerHTML = sparkline(b[c.key], { key: c.key, area: c.key === 'gross' });
+    });
+    container.querySelector('[data-spark="discount"]').innerHTML = sparkBars(b.discount, { key: 'discount' });
+    container.querySelector('[data-spark="refund"]').innerHTML = sparkBars(b.refund, { key: 'refund' });
+
+    barChart.set({
+      label: 'Gross profit, net sales, cost of sales and gross sales',
+      categories: cats,
+      series: [
+        { key: 'profit', name: 'Gross profit', values: b.profit },
+        { key: 'net', name: 'Net sales', values: b.net },
+        { key: 'cost', name: 'Cost of sales', values: b.cost },
+        { key: 'gross', name: 'Gross sales', values: b.gross },
+      ],
+    });
+    lineChart.set({
+      label: 'Discount and cash refund',
+      categories: cats,
+      series: [
+        { key: 'discount', name: 'Discount', values: b.discount },
+        { key: 'refund', name: 'Cash refund', values: b.refund },
+      ],
     });
   }
 
-  function renderBreakdown(cur) {
-    const set = (id, v) => { const el = $(id); if (el) el.textContent = `${money(v)} ${currency}`; };
-    set('#val-gross-sales', cur.gross);
-    set('#val-cogs', cur.cogs);
-    set('#val-discounts', cur.discounts);
-    set('#val-refunds', cur.refunds);
-  }
-
-  function renderTrend(orders, prevOrders, { start, prevStart, prevName }) {
-    const body = $('#sales-chart-body');
-    const sub = $('#trend-sub');
-    const legend = $('#trend-legend');
-    if (!body) return;
-
-    const plan = bucketPlan(start, range.end);
-    const cur = bucketSeries(orders, start, plan);
-    const prv = bucketSeries(prevOrders, prevStart, plan);
-    const total = cur.reduce((a, b) => a + b, 0);
-    const hasPrev = prv.some((v) => v > 0);
-
-    if (!total) {
-      body.innerHTML = `<div class="dash-empty">No sales recorded for ${esc(range.label)}</div>`;
-      sub.innerHTML = '&nbsp;'; legend.innerHTML = '';
-      return;
-    }
-
-    const peakIdx = cur.indexOf(Math.max(...cur));
-    sub.textContent = `Busiest: ${bucketName(peakIdx, start, plan)} · ${money(cur[peakIdx])} ${currency}`;
-    legend.innerHTML = `<span><i class="dash-dot"></i>This period</span>${hasPrev ? `<span><i class="dash-dash"></i>${esc(prevName[0].toUpperCase() + prevName.slice(1))}</span>` : ''}`;
-
-    const max = Math.max(...cur, ...(hasPrev ? prv : [0])) || 1;
-    const n = plan.count;
-    const step = n <= 12 ? 1 : n <= 24 ? 3 : n <= 31 ? 5 : Math.ceil(n / 8);
-
-    const bars = cur.map((v, i) => `
-      <div class="trend-col" data-i="${i}">
-        <i class="trend-bar ${i === peakIdx ? 'is-peak' : ''}" style="height:${Math.max((v / max) * 100, v > 0 ? 2 : 0)}%"></i>
-      </div>`).join('');
-
-    const pts = prv.map((v, i) => `${((i + 0.5) / n * 100).toFixed(2)},${(100 - (v / max) * 100).toFixed(2)}`).join(' ');
-    const axis = cur.map((_, i) => `<span style="left:${((i + 0.5) / n * 100).toFixed(2)}%">${i % step === 0 ? esc(axisLabel(i, start, plan)) : ''}</span>`).join('');
-
-    body.innerHTML = `
-      <div class="trend">
-        <div class="trend-plot">
-          ${bars}
-          ${hasPrev ? `<svg class="trend-prev" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polyline points="${pts}" vector-effect="non-scaling-stroke"/></svg>` : ''}
-          <div class="trend-tip" hidden></div>
-        </div>
-        <div class="trend-axis">${axis}</div>
-      </div>`;
-
-    const plot = body.querySelector('.trend-plot');
-    const tip = body.querySelector('.trend-tip');
-    const show = (col) => {
-      const i = Number(col.dataset.i);
-      tip.innerHTML = `<strong>${esc(bucketName(i, start, plan))}</strong><br>${money(cur[i])} ${esc(currency)}${hasPrev ? `<br><span>${esc(prevName)}: ${money(prv[i])}</span>` : ''}`;
-      tip.hidden = false;
-      const pct = (i + 0.5) / n * 100;
-      tip.style.left = `${pct}%`;
-      tip.classList.toggle('flip', pct > 65);
-    };
-    plot.addEventListener('mouseover', (e) => { const c = e.target.closest('.trend-col'); if (c) show(c); });
-    plot.addEventListener('click', (e) => { const c = e.target.closest('.trend-col'); if (c) show(c); });
-    plot.addEventListener('mouseleave', () => { tip.hidden = true; });
-  }
-
-  function renderTopProducts(rows) {
-    const body = $('#top-products-body');
-    if (!body) return;
-    if (!rows.length) { body.innerHTML = `<div class="dash-empty">No products sold for ${esc(range.label)}</div>`; return; }
-    const top = rows[0].revenue || 1;
-    body.innerHTML = `<ol class="top-list">${rows.map((r, i) => `
-      <li>
-        <span class="top-rank">${i + 1}</span>
-        <div class="top-main">
-          <div class="top-line"><span class="top-name" title="${esc(r.name)}">${esc(r.name)}</span><strong>${money(r.revenue)} <small>${esc(currency)}</small></strong></div>
-          <div class="top-track"><i style="width:${Math.max((r.revenue / top) * 100, 3)}%"></i></div>
-          <div class="top-units">${money(r.qty)} sold</div>
-        </div>
-      </li>`).join('')}</ol>
-      <a class="dash-link" href="#sales-summary?tab=sales-by-product">View all products</a>`;
-  }
-
-  // Reactive refresh when orders change elsewhere
+  // Refresh when orders change elsewhere
   unsubs.push(
-    globalState.subscribeKey('orders', () => loadMetrics()),
-    globalState.subscribeKey('datePeriod', () => loadMetrics())
+    globalState.subscribeKey('orders', () => load()),
+    globalState.subscribeKey('datePeriod', () => load()),
   );
 
-  if (window.lucide) window.lucide.createIcons({ root: container });
-  await loadMetrics();
+  await load();
 
   return () => {
     alive = false;
     unsubs.forEach((u) => u && u());
+    barChart.destroy();
+    lineChart.destroy();
+    timeFilter.destroy();
+    dateFilter.destroy();
   };
 }

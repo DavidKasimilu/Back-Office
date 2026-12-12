@@ -27,6 +27,7 @@ export function endOfDayISO(dateStr) { return new Date(`${dateStr}T23:59:59.999`
  * @param {HTMLElement} container - element to render the control into
  * @param {{start:string,end:string}} [initial] - defaults to today/today
  * @param {boolean} [allowFuture] - if false (default), dates after today are disabled (greyed, struck through)
+ * @param {'field'|'dash'} [variant] - 'field' = underlined field (Receipts, Shifts); 'dash' = the Dashboard's boxed field
  * @param {(range:{start:string,end:string,label:string,startISO:string,endISO:string})=>void} onChange
  */
 export function mountDateRangeFilter(container, { initial, allowFuture = false, optional = false, variant, onChange } = {}) {
@@ -43,8 +44,14 @@ export function mountDateRangeFilter(container, { initial, allowFuture = false, 
   let pickPhase = 'start';   // 'start' = next click begins a new selection; 'end' = next click completes the range
 
   const field = variant === 'field';
+  const dash = variant === 'dash';   // the Dashboard's single field: "Today" or "Dec 01, 2026 - Dec 11, 2026"
 
-  container.innerHTML = field ? `
+  container.innerHTML = dash ? `
+    <div class="qs-daterange">
+      <button type="button" class="dash-field" data-qs-toggle aria-haspopup="dialog" title="Filter by date">
+        <i data-lucide="calendar-days"></i><span class="dash-field-text" data-qs-label></span>
+      </button>
+    </div>` : field ? `
     <div class="qs-daterange">
       <button type="button" class="date-field" data-qs-toggle title="Filter by date">
         <i data-lucide="calendar"></i><span data-qs-label></span>
@@ -85,6 +92,11 @@ export function mountDateRangeFilter(container, { initial, allowFuture = false, 
       toggleBtn.classList.toggle('active', !!start);
       label.textContent = !start ? 'All dates' : (start === end ? dayLabel(start) : `${dayLabel(start)} - ${dayLabel(end)}`);
       if (clearBtn) clearBtn.style.display = start ? '' : 'none';
+      if (window.lucide) window.lucide.createIcons({ root: container });
+      return;
+    }
+    if (dash) {
+      label.textContent = start === todayStr() && end === start ? 'Today' : start === end ? fieldDay(start) : `${fieldDay(start)} - ${fieldDay(end)}`;
       if (window.lucide) window.lucide.createIcons({ root: container });
       return;
     }
