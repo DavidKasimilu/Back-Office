@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
 import { Modal } from '../components/Modal.js';
 import { Toast } from '../components/Toast.js';
+import { confirmDialog } from '../components/Confirm.js';
 import { hasRight, isAdmin } from '../components/permissions.js';
 import { fetchAccessRoles } from '../components/rights.js';
 import { pinBoxesHtml, bindPinBoxes, isWeakPin, PIN_HELP, ensureOwnPin } from '../components/PinInput.js';
@@ -70,13 +71,13 @@ function showCredentialsModal(title, fullName, email, password) {
   Modal.open({
     title,
     content: `
-      <p style="margin-bottom:10px;">Share these sign-in details with <strong>${esc(fullName)}</strong>. The password is shown <strong>only once</strong>.</p>
+      <p style="margin-bottom:10px;">Share these sign-in details with <strong>${esc(fullName)}</strong>. Copy it now.</p>
       <div style="background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:6px; padding:12px; font-family:monospace; user-select:all;">
         Email: ${esc(email)}<br/>
         Temporary password: <strong>${esc(password)}</strong>
       </div>
       <button type="button" id="btn-copy-credentials" class="btn btn-outline btn-sm" style="margin-top:10px;">Copy details</button>
-      <p style="margin-top:10px; font-size:0.8rem; color:var(--text-muted);">This password is for the back office. On the POS they sign in with their 4-digit PIN. Passwords are case-sensitive; ask them to change it from their profile after the first sign-in.</p>
+      <p style="margin-top:10px; font-size:0.8rem; color:var(--text-muted);">This password is for the back office. On the POS they sign in with their 4-digit PIN. Passwords are case-sensitive; ask them to change it from their profile after the first sign-in. Administrators can view it again on the employee page until the employee changes it.</p>
     `,
   });
   setTimeout(() => {
@@ -93,17 +94,51 @@ function showCredentialsModal(title, fullName, email, password) {
   }, 50);
 }
 
-async function resetEmployeePassword(member) {
-  if (member.id === globalState.user?.id) return;
-  if (!window.confirm(`Create a new temporary password for ${member.full_name || member.email}? Their current password will stop working.`)) return;
-  const { data, error } = await supabase.functions.invoke('staff-admin', {
-    body: { action: 'reset_password', id: member.id },
+// Talks to the staff-vault edge function (email change, password reset, viewing stored PIN / password)
+async function callVault(body) {
+  const { data, error } = await supabase.functions.invoke('staff-vault', {
+    body: { ...body, shop_id: globalState.activeShopId || null },
   });
-  if (error || data?.error) {
-    Toast.error(data?.error || error.message || 'Could not reset the password.');
+  if (data?.error) return { error: data.error };
+  if (error || !data) return { error: 'The sign-in details service did not respond. Make sure the staff-vault function is deployed.' };
+  return { data };
+}
+
+// The create call may not return the new id, so fall back to looking the person up
+async function findNewEmployeeId(data, email, fullName) {
+  const direct = data?.id || data?.user_id || data?.user?.id || data?.profile?.id || data?.employee?.id;
+  if (direct) return direct;
+  try {
+    let q = supabase.from('profiles').select('id');
+    q = email ? q.eq('email', email) : q.eq('full_name', fullName).order('created_at', { ascending: false });
+    const { data: rows } = await q.limit(1);
+    return rows?.[0]?.id || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+async function resetEmployeePassword(member, onNewPassword) {
+  if (member.id === globalState.user?.id) return;
+  if (isPlaceholderEmail(member.email)) {
+    Toast.error('Add an email address for this employee and save first. The back office password goes with the email.');
     return;
   }
-  showCredentialsModal('New temporary password', member.full_name || member.email, member.email, data.temp_password);
+  const name = member.full_name || member.email;
+  const ok = await confirmDialog({
+    title: 'Reset password',
+    message: `Create a new temporary password for ${name}? Their current password will stop working.`,
+    confirmLabel: 'Reset password',
+    danger: true,
+  });
+  if (!ok) return;
+  const res = await callVault({ action: 'reset_password', id: member.id });
+  if (res.error) {
+    Toast.error(res.error);
+    return;
+  }
+  showCredentialsModal('New temporary password', name, member.email, res.data.temp_password);
+  if (onNewPassword) onNewPassword(res.data.temp_password);
 }
 
 function confirmDeleteEmployee(member, onDone) {
@@ -444,6 +479,9 @@ async function mountForm(container, editId) {
     return list;
   };
   const currentRole = isEdit ? roleForMember(member, roles) : null;
+  // Only an administrator can change another person's sign-in email
+  const canEditEmail = !isEdit || (actorIsAdmin && !isSelf);
+  let origEmail = isEdit && !isPlaceholderEmail(member.email) ? String(member.email || '').toLowerCase() : '';
 
   // Where the employee works now
   const memberShopIds = isEdit
@@ -496,8 +534,8 @@ async function mountForm(container, editId) {
 
         <div class="form-group">
           <label>Email <span class="req hidden" id="email-req">*</span><span class="opt" id="email-opt"> (optional)</span></label>
-          <input type="email" id="emp-email" value="${esc(isPlaceholderEmail(member?.email) ? '' : member?.email || '')}" placeholder="name@store.com" autocomplete="off" ${isEdit ? 'readonly style="background:var(--bg-canvas);"' : ''} />
-          <p class="hint" id="email-hint">${isEdit ? 'The sign-in email cannot be changed.' : ''}</p>
+          <input type="email" id="emp-email" value="${esc(isPlaceholderEmail(member?.email) ? '' : member?.email || '')}" placeholder="name@store.com" autocomplete="off" ${canEditEmail ? '' : 'readonly style="background:var(--bg-canvas);"'} />
+          <p class="hint" id="email-hint">${isEdit ? (canEditEmail ? 'Changing this changes the email they sign in to the back office with. Tell them the new address.' : isSelf ? 'You cannot change your own sign-in email here.' : 'Only an administrator can change the sign-in email.') : ''}</p>
         </div>
 
         <div class="form-group">
@@ -530,6 +568,23 @@ async function mountForm(container, editId) {
           <label class="switch"><input type="checkbox" id="emp-active" ${member.is_active !== false ? 'checked' : ''} ${isSelf ? 'disabled' : ''} /><span class="switch-slider"></span></label>
         </div>` : ''}
       </div>
+
+      ${isEdit && !isSelf && actorIsAdmin ? `
+      <div class="form-card" id="cred-card">
+        <h3>Sign-in details</h3>
+        <div class="cred-row">
+          <div class="cred-label"><strong>POS PIN</strong><span id="cred-pin-note"></span></div>
+          <div class="cred-value-wrap"><code class="cred-value" id="cred-pin-val">••••</code>
+            <button type="button" class="toolbar-icon-btn hidden" id="cred-pin-copy" title="Copy PIN"><i data-lucide="copy"></i></button></div>
+        </div>
+        <div class="cred-row">
+          <div class="cred-label"><strong>Back office password</strong><span id="cred-password-note"></span></div>
+          <div class="cred-value-wrap"><code class="cred-value" id="cred-password-val">••••••••••••</code>
+            <button type="button" class="toolbar-icon-btn hidden" id="cred-password-copy" title="Copy password"><i data-lucide="copy"></i></button></div>
+        </div>
+        <div class="mt-2"><button type="button" class="btn btn-outline btn-sm" id="btn-cred-toggle"><i data-lucide="eye"></i> <span>Show</span></button></div>
+        <p class="hint">Shows what an administrator last set. If the employee changed their own PIN or password afterwards, this copy is out of date: enter a new PIN above or reset the password to refresh it. Each time you view these details it is recorded in the access log.</p>
+      </div>` : ''}
 
       <div class="form-card">
         <div class="form-footer">
@@ -694,8 +749,80 @@ async function mountForm(container, editId) {
   $('#btn-cancel').onclick = () => { window.location.hash = '#employees'; };
   const delBtn = $('#btn-delete');
   if (delBtn) delBtn.onclick = () => confirmDeleteEmployee(member, () => { window.location.hash = '#employees'; });
+
+  // ---- admin: view the stored PIN / password ---------------------------------
+  const cred = { shown: false, data: null, timer: null };
+  const credToggle = $('#btn-cred-toggle');
+  const paintCreds = () => {
+    ['pin', 'password'].forEach((k) => {
+      const valEl = $(`#cred-${k}-val`);
+      const noteEl = $(`#cred-${k}-note`);
+      const copyEl = $(`#cred-${k}-copy`);
+      const hideDots = k === 'pin' ? '••••' : '••••••••••••';
+      if (!cred.shown) {
+        valEl.textContent = hideDots;
+        noteEl.textContent = '';
+        copyEl.classList.add('hidden');
+        return;
+      }
+      const v = cred.data?.[k];
+      const at = cred.data?.[`${k}_updated_at`];
+      if (v) {
+        valEl.textContent = v;
+        noteEl.textContent = at ? `Set ${new Date(at).toLocaleDateString()}` : '';
+        copyEl.classList.remove('hidden');
+      } else {
+        valEl.textContent = 'Not stored';
+        noteEl.textContent = k === 'pin' ? 'Enter a new PIN above and save to keep a viewable copy.' : 'Reset the password to create a viewable one.';
+        copyEl.classList.add('hidden');
+      }
+    });
+    if (credToggle) {
+      credToggle.querySelector('span').textContent = cred.shown ? 'Hide' : 'Show';
+      credToggle.querySelector('i')?.setAttribute('data-lucide', cred.shown ? 'eye-off' : 'eye');
+      if (window.lucide) window.lucide.createIcons({ root: credToggle });
+    }
+  };
+  const hideCreds = () => {
+    clearTimeout(cred.timer);
+    cred.shown = false;
+    cred.data = null;
+    if (credToggle) paintCreds();
+  };
+  if (credToggle) {
+    credToggle.onclick = async () => {
+      if (cred.shown) return hideCreds();
+      credToggle.disabled = true;
+      const res = await callVault({ action: 'reveal', id: member.id });
+      credToggle.disabled = false;
+      if (res.error) return Toast.error(res.error);
+      cred.data = res.data;
+      cred.shown = true;
+      paintCreds();
+      clearTimeout(cred.timer);
+      cred.timer = setTimeout(hideCreds, 30000); // hides itself after 30 seconds
+    };
+    ['pin', 'password'].forEach((k) => {
+      $(`#cred-${k}-copy`).onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(cred.data?.[k] || '');
+          Toast.success('Copied to clipboard.');
+        } catch (e) {
+          Toast.error('Could not copy. Select the text and copy it manually.');
+        }
+      };
+    });
+  }
+
   const resetBtn = $('#btn-reset-pw');
-  if (resetBtn) resetBtn.onclick = () => resetEmployeePassword(member);
+  if (resetBtn) {
+    resetBtn.onclick = () => resetEmployeePassword(member, (pw) => {
+      if (cred.shown) {
+        cred.data = { ...(cred.data || {}), password: pw, password_updated_at: new Date().toISOString() };
+        paintCreds();
+      }
+    });
+  }
 
   // ---- save ----------------------------------------------------------------
   const form = $('#employee-form');
@@ -746,6 +873,13 @@ async function mountForm(container, editId) {
     if (!isAdminRole && !sel.all && sel.ids.length === 0) return problem('Choose at least one shop for this employee.');
     if (password && (password.length < 8 || password.length > 72)) return problem('The password must be 8 to 72 characters.', $('#emp-password'));
 
+    let emailChanged = false;
+    if (isEdit && canEditEmail && email !== origEmail) {
+      if (!email) return problem('The sign-in email cannot be removed. Enter the new address instead.', $('#emp-email'));
+      if (!EMAIL_RE.test(email)) return problem('Enter a valid email address.', $('#emp-email'));
+      emailChanged = true;
+    }
+
     const roleFields = role.legacy ? { role: role.base_role } : { role_id: role.id };
     const shopFields = { shop_ids: sel.ids, all_shops: sel.all };
     const saveBtn = $('#btn-save');
@@ -753,6 +887,15 @@ async function mountForm(container, editId) {
 
     try {
       if (isEdit) {
+        if (emailChanged) {
+          const res = await callVault({ action: 'update_email', id: member.id, email });
+          if (res.error) {
+            Toast.error(res.error);
+            return;
+          }
+          member.email = email;
+          origEmail = email;
+        }
         const body = {
           action: 'update',
           id: member.id,
@@ -771,7 +914,12 @@ async function mountForm(container, editId) {
           Toast.error(data?.error || error?.message || 'Could not save the employee.');
           return;
         }
-        Toast.success(body.pos_pin ? 'Employee details and PIN updated.' : 'Employee details updated.');
+        Toast.success(body.pos_pin ? 'Employee details and PIN updated.' : emailChanged ? 'Employee details and email updated.' : 'Employee details updated.');
+        // keep an encrypted copy of the new PIN so an administrator can view it later
+        if (body.pos_pin && !isSelf) {
+          const kept = await callVault({ action: 'store_secret', id: member.id, kind: 'pin', value: body.pos_pin });
+          if (kept.error) Toast.info('The PIN was saved, but a viewable copy could not be kept: ' + kept.error);
+        }
         window.location.hash = '#employees';
       } else {
         const { data, error } = await supabase.functions.invoke('staff-admin', {
@@ -793,6 +941,16 @@ async function mountForm(container, editId) {
           return;
         }
         Toast.success(`Employee "${fullName}" added.`);
+        // keep encrypted copies of the PIN / password so an administrator can view them later
+        const newId = await findNewEmployeeId(data, email, fullName);
+        if (newId) {
+          const keep = [];
+          if (role.pos_access && pinValue) keep.push(callVault({ action: 'store_secret', id: newId, kind: 'pin', value: pinValue }));
+          const pw = password || data.temp_password;
+          if (pw && (role.backoffice_access || isAdminRole)) keep.push(callVault({ action: 'store_secret', id: newId, kind: 'password', value: pw }));
+          const results = await Promise.all(keep);
+          if (results.some((r) => r.error)) Toast.info('The employee was added, but a viewable copy of the sign-in details could not be kept.');
+        }
         window.location.hash = '#employees';
         // Only a generated back office password has to be shown (once)
         if (data.temp_password) {
@@ -813,6 +971,7 @@ async function mountForm(container, editId) {
 
   return () => {
     document.removeEventListener('click', outsideClick);
+    clearTimeout(cred.timer);
     shopPicker.destroy();
   };
 }
