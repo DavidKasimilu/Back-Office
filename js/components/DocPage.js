@@ -1,5 +1,6 @@
 import { mountDateRangeFilter } from './DateRangeFilter.js';
 import { Toast } from './Toast.js';
+import { enhanceSelects } from './FilterSelect.js';
 // Shared building blocks for full-page documents (GRN, PRN, PO, Transfers, ...):
 // back-arrow header, list toolbar with filters, pager, print helper.
 export const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,6 +33,7 @@ export function listToolbar(el, { searchPlaceholder = 'Search...', selects = [],
     ${dates ? `<div class="form-group"><label>Date</label><div id="tb-dates"></div></div>` : ''}
     <button type="button" class="btn btn-outline btn-sm" id="tb-clear">Clear</button>`;
   el.classList.add('doc-toolbar');
+  enhanceSelects(el, 'select[data-filter]');        // the shared dropdown, not the phone's own picker
 
   let timer;
   const fire = () => onChange && onChange();
@@ -39,7 +41,7 @@ export function listToolbar(el, { searchPlaceholder = 'Search...', selects = [],
   el.querySelectorAll('select').forEach((x) => x.addEventListener('change', fire));
   // the SAME calendar picker the dashboard uses (shared component), starting with no date applied
   const dateCtl = dates
-    ? mountDateRangeFilter(el.querySelector('#tb-dates'), { optional: true, onChange: () => fire() })
+    ? mountDateRangeFilter(el.querySelector('#tb-dates'), { optional: true, variant: 'field', onChange: () => fire() })
     : null;
   el.querySelector('#tb-clear').onclick = () => {
     el.querySelector('#tb-search').value = '';

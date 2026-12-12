@@ -1,3 +1,4 @@
+import { mountDateRangeFilter } from '../components/DateRangeFilter.js';
 import { errorState, loadingState } from '../components/States.js';
 import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
@@ -378,7 +379,7 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
     const today = new Date().toISOString().slice(0, 10);
     target.innerHTML = `
       <div class="doc-toolbar">
-        <div class="form-group"><label>As of date</label><input type="date" id="bd-date" value="${esc(today)}" max="${esc(today)}" /></div>
+        <div class="form-group"><label>As of date</label><div id="bd-picker"></div><input type="hidden" id="bd-date" value="${esc(today)}" /></div>
         <button type="button" class="btn btn-primary btn-sm" id="bd-run">Run</button>
       </div>
       <div id="bd-table"></div>
@@ -418,6 +419,12 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
       if ((products || []).length >= 500) tableEl.insertAdjacentHTML('beforeend', '<p class="shift-sub pt-2">Showing the first 500 products.</p>');
     }
 
+    // the shared calendar (not the phone's own date input); a single day, so the end of the picked range is used
+    target._asOf?.destroy();
+    target._asOf = mountDateRangeFilter(target.querySelector('#bd-picker'), {
+      initial: { start: today, end: today }, variant: 'field',
+      onChange: (r) => { target.querySelector('#bd-date').value = r.end; },
+    });
     target.querySelector('#bd-run').onclick = run;
     await run();
   }

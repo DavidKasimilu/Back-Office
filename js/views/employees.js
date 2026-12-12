@@ -1,3 +1,4 @@
+import { enhanceSelect } from '../components/FilterSelect.js';
 import { errorState, loadingState } from '../components/States.js';
 import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
@@ -357,6 +358,7 @@ async function mountList(container) {
         <button class="pager-btn" id="emp-next" ${page >= pages ? 'disabled' : ''} title="Next page"><i data-lucide="chevron-right"></i></button>
       </span>`;
 
+    enhanceSelect(footerEl.querySelector('#emp-per-page'));
     footerEl.querySelector('#emp-per-page').onchange = (e) => { perPage = Number(e.target.value); page = 1; render(); };
     footerEl.querySelector('#emp-prev').onclick = () => { page -= 1; render(); };
     footerEl.querySelector('#emp-next').onclick = () => { page += 1; render(); };

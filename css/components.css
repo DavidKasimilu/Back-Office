@@ -1327,24 +1327,23 @@ input:focus, select:focus, textarea:focus {
 .rcpt-filters { position: relative; z-index: 5; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-6); padding: var(--space-4) var(--space-6); }
 .rf-field { position: relative; min-width: 0; }
 .rf-field .qs-daterange { display: block; }
-.rcpt-filters .date-field, .rcpt-chart .dash-field, .rcpt-filters .dash-field { width: 100%; min-width: 0; }
+:is(.rcpt-filters, .qs-filters) .date-field, .rcpt-chart .dash-field, :is(.rcpt-filters, .qs-filters) .dash-field { width: 100%; min-width: 0; }
 /* the dashboard's boxed field, flattened to an underlined one */
-.rcpt-filters .dash-field, .rc-sel .dash-field, .rcpt-filters .date-field {
+:is(.rcpt-filters, .qs-filters) .dash-field, .rc-sel .dash-field, :is(.rcpt-filters, .qs-filters) .date-field {
   height: 36px; padding: 0 2px; gap: var(--space-2);
   background: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none;
   font-size: var(--text-base);
 }
-.rcpt-filters .date-field { display: flex; align-items: center; text-align: left; }
-.rcpt-filters .date-field span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rcpt-filters .dash-field:hover, .rc-sel .dash-field:hover { border-bottom-color: var(--border-strong); }
-.rcpt-filters .dash-field:focus-visible, .rc-sel .dash-field:focus-visible,
-.rcpt-filters .date-field:focus-visible { outline: none; border-bottom-color: var(--primary); box-shadow: none; }
-.rcpt-filters .dash-field svg, .rcpt-filters .date-field svg { width: 18px; height: 18px; }
+:is(.rcpt-filters, .qs-filters) .date-field { display: flex; align-items: center; text-align: left; }
+:is(.rcpt-filters, .qs-filters) .date-field span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(.rcpt-filters, .qs-filters) .dash-field:hover, .rc-sel .dash-field:hover { border-bottom-color: var(--border-strong); }
+:is(.rcpt-filters, .qs-filters) .dash-field:focus-visible, .rc-sel .dash-field:focus-visible,
+:is(.rcpt-filters, .qs-filters) .date-field:focus-visible { outline: none; border-bottom-color: var(--primary); box-shadow: none; }
+:is(.rcpt-filters, .qs-filters) .dash-field svg, :is(.rcpt-filters, .qs-filters) .date-field svg { width: 18px; height: 18px; }
 .rf-field .dash-field[aria-expanded="true"] { border-bottom-color: var(--primary); }
 .rf-field .dash-field[aria-expanded="true"] .dash-caret { transform: rotate(180deg); }
-.rf-field .dash-menu { left: 0; right: auto; width: 100%; min-width: 240px; }
 .fs { position: relative; }
-.fs-menu { padding: 0; max-height: 320px; overflow-y: auto; }
+.fs-menu { z-index: 60; padding: 0; max-height: 320px; overflow-y: auto; }
 .fs-search { display: block; width: calc(100% - var(--space-8)); margin: var(--space-2) var(--space-4); padding: var(--space-2) 0; background: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; color: var(--text-main); font: inherit; font-size: var(--text-md); }
 .fs-search:focus { outline: none; border-bottom-color: var(--primary); box-shadow: none; }
 .fs-item { display: block; width: 100%; padding: var(--space-3) var(--space-4); background: none; border: 0; text-align: left; color: var(--text-main); font: inherit; font-size: var(--text-md); cursor: pointer; }
@@ -1369,7 +1368,6 @@ input:focus, select:focus, textarea:focus {
 .rcpt-chart { padding: var(--space-5) var(--space-6); }
 .rc-head { display: flex; justify-content: flex-end; gap: var(--space-4); }
 .rc-sel { width: 130px; }
-.rc-sel .dash-menu { min-width: 0; }
 .rc-legend { justify-content: center; margin-top: var(--space-3); }
 .rc-legend .dc-key { width: 14px; height: 4px; border-radius: 2px; }
 .dc-ytitle { font-weight: 700; fill: var(--text-main); }
@@ -1384,7 +1382,6 @@ input:focus, select:focus, textarea:focus {
 }
 @media (max-width: 640px) {
   .rcpt-filters { grid-template-columns: 1fr; gap: var(--space-3); padding: var(--space-4); }
-  .rf-field .dash-menu { min-width: 0; }
   .rcpt-stats { grid-template-columns: 1fr; gap: var(--space-4); padding: var(--space-5) var(--space-6); }
   .rcpt-chart { padding: var(--space-4); }
   .rc-head { gap: var(--space-3); }
@@ -1836,7 +1833,6 @@ input:focus, select:focus, textarea:focus {
 .rcpt-tpl .dash-field { height: 40px; padding: 0 var(--space-2); background: none; border: 0; box-shadow: none; font-size: var(--text-md); }
 .rcpt-tpl .dash-field:hover { background: var(--bg-hover); }
 .rcpt-tpl .dash-field[aria-expanded="true"] .dash-caret { transform: rotate(180deg); }
-.rcpt-tpl .dash-menu { left: auto; right: 0; width: 100%; min-width: 160px; }
 
 /* Modern layout: big shop name band, headline total, then items / totals / payments and an info block */
 .rm-head { padding: var(--space-8) var(--space-6) var(--space-6); background: var(--bg-subtle); text-align: right;
@@ -1952,3 +1948,44 @@ input:focus, select:focus, textarea:focus {
   .pf-card { padding: var(--space-5); }
   .pf-collapse-head, .pf-options { padding-left: var(--space-5); padding-right: var(--space-5); }
 }
+
+/* ---- Shared filter dropdowns (enhanceSelect in js/components/FilterSelect.js) used on every page's filter bar ---- */
+.fs-native { display: none !important; }              /* the real <select> stays in the DOM, hidden, so page code keeps working */
+.fs-enh { position: relative; min-width: 0; }
+.fs-enh .dash-field {
+  width: 100%; min-width: 0; height: 36px; padding: 0 2px; gap: var(--space-2);
+  background: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none;
+  font-size: var(--text-base); color: var(--text-main);
+}
+.fs-enh .dash-field:hover { border-bottom-color: var(--border-strong); }
+.fs-enh .dash-field:focus-visible { outline: none; border-bottom-color: var(--primary); }
+.fs-enh .dash-field[aria-expanded="true"] { border-bottom-color: var(--primary); }
+.fs-enh .dash-field[aria-expanded="true"] .dash-caret { transform: rotate(180deg); }
+.fs-enh .dash-field-text { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.qs-daterange-pop .fs-menu { z-index: 9100; }
+.qs-cal-selects { display: flex; gap: var(--space-2); }
+.qs-cal-selects .fs-enh { min-width: 92px; }
+.qs-cal-selects .fs-enh .dash-field { height: 32px; font-weight: 600; }
+
+/* The card that holds a page's top filters (period, dropdowns, actions) - same look as the Receipts page */
+.qs-filters { position: relative; z-index: 5; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-6); padding: var(--space-4) var(--space-6); margin-bottom: var(--space-4); }
+.qs-filters > .rf-field, .qs-filters > .form-group { flex: 1 1 200px; max-width: 320px; min-width: 0; margin: 0; }
+.qs-filters > .qs-filter-actions { display: flex; align-items: center; gap: var(--space-2); margin-left: auto; }
+.qs-filters .rf-field .qs-daterange { display: block; }
+@media (max-width: 640px) {
+  .qs-filters { padding: var(--space-4); gap: var(--space-3); }
+  .qs-filters > .rf-field, .qs-filters > .form-group { flex: 1 1 100%; max-width: none; }
+  .qs-filters > .qs-filter-actions { margin-left: 0; width: 100%; }
+}
+
+/* Document page toolbars (PO, GRN, transfers, ...), Products filters and the table's per-page picker use the same dropdowns */
+.doc-toolbar .fs-enh, .pl-select .fs-enh { width: 100%; }
+.doc-toolbar .form-group { min-width: 170px; }
+.doc-toolbar .qs-daterange .date-field { min-width: 0; width: 100%; padding: 0 2px; height: 36px; display: flex; align-items: center; background: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; }
+.doc-toolbar .qs-daterange .date-field span { flex: 1; text-align: left; white-space: nowrap; }
+.doc-toolbar input[type="text"], .doc-toolbar input[type="search"] { background: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none; height: 36px; padding: 0 2px; }
+.doc-toolbar input[type="text"]:focus { border-bottom-color: var(--primary); box-shadow: none; }
+.pl-select { min-width: 190px; }
+.rt-footer .fs-enh { display: inline-block; min-width: 76px; vertical-align: middle; }
+.rf-field:not(.fs) > .dash-menu { left: 0; right: auto; width: 100%; min-width: 240px; }
+@media (max-width: 640px) { .rf-field:not(.fs) > .dash-menu { min-width: 0; } }

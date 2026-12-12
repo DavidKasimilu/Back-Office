@@ -1,5 +1,6 @@
 // Products: the list (#products), the Add / Edit page (#products?form=new | <id>) and the Import page
 // (#products?import=1). The product code (SKU) and the barcode are generated automatically.
+import { enhanceSelect } from '../components/FilterSelect.js';
 import { confirmDialog } from '../components/Confirm.js';
 import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
@@ -117,6 +118,8 @@ async function mountList(container) {
   });
 
   const catSelect = container.querySelector('[data-category]');
+  enhanceSelect(catSelect, { search: 'Search categories' });
+  enhanceSelect(container.querySelector('[data-sort]'));
   const visibleRows = () => {
     const list = category === 'ALL' ? products : products.filter((p) => p.category_id === category);
     const by = {

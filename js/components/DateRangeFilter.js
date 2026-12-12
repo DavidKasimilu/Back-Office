@@ -11,6 +11,7 @@
 // app (.main-content, .top-bar) set "overflow: hidden" to control their own scrolling, which clips
 // any ordinary dropdown placed inside them. Rendering the popover at the body level (a "portal")
 // avoids that clipping no matter which page the control is used on.
+import { enhanceSelects } from './FilterSelect.js';
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const todayStr = () => ymd(new Date());
@@ -101,7 +102,7 @@ export function mountDateRangeFilter(container, { initial, allowFuture = false, 
       return;
     }
     if (field) {
-      label.textContent = `${fieldDay(start)} - ${fieldDay(end)}`;
+      label.textContent = !start ? 'All dates' : `${fieldDay(start)} - ${fieldDay(end)}`;
       if (window.lucide) window.lucide.createIcons({ root: container });
       return;
     }
@@ -178,6 +179,8 @@ export function mountDateRangeFilter(container, { initial, allowFuture = false, 
 
     if (window.lucide) window.lucide.createIcons({ root: pop });
 
+    // month / year pickers: the shared dropdown, never the phone's own select (the Dashboard keeps its own look)
+    if (!dash) enhanceSelects(pop, '.qs-cal-select');
     pop.querySelector('[data-qs-prev]').onclick = () => { viewDate = new Date(y, m - 1, 1); renderCalendar(); };
     pop.querySelector('[data-qs-next]').onclick = () => { viewDate = new Date(y, m + 1, 1); renderCalendar(); };
     pop.querySelector('[data-qs-month]').onchange = (e) => { viewDate = new Date(y, Number(e.target.value), 1); renderCalendar(); };

@@ -1,3 +1,4 @@
+import { enhanceSelect } from '../components/FilterSelect.js';
 import { plural } from '../components/plural.js';
 import { confirmDialog } from '../components/Confirm.js';
 import { errorState, loadingState } from '../components/States.js';
@@ -258,6 +259,7 @@ export async function mount(container, activeTab, queryParams) {
       }
       stage.querySelector('#c-search').oninput = drawRows;
       stage.querySelector('#c-search').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); const f = body.querySelector('.c-in'); if (f) { f.focus(); f.select(); } } };
+      enhanceSelect(stage.querySelector('#c-filter'));
       stage.querySelector('#c-filter').onchange = drawRows;
       stage.querySelector('#btn-save').onclick = async (e) => { e.target.disabled = true; if (await save()) Toast.success('Progress saved.'); e.target.disabled = false; };
       stage.querySelector('#btn-review').onclick = async (e) => {

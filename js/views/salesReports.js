@@ -8,6 +8,8 @@ import { openReceiptDetail } from '../components/ReceiptViewer.js';
 import { mount as mountShifts } from './shifts.js';
 import { mountReceipts } from './receipts.js';
 import { PieChart } from '../components/PieChart.js';
+import { enhanceSelect } from '../components/FilterSelect.js';
+import { esc } from '../components/format.js';
 import { scoped, NIL_UUID } from '../tenant.js';
 import { mountDateRangeFilter, startOfDayISO, endOfDayISO } from '../components/DateRangeFilter.js';
 
@@ -56,26 +58,21 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   // Render Page Layout
   container.innerHTML = `
     <!-- Filters on the left, exports and the selected report's action on the right -->
-    <div class="filter-bar">
-      <div class="filter-field">
-        <label class="field-label">Period</label>
-        <div id="sales-daterange"></div>
-      </div>
-      <div class="filter-field">
-        <label class="field-label" for="filter-customer-select">Customer</label>
-        <select id="filter-customer-select" class="input-field">
+    <div class="dash-card qs-filters">
+      <div class="rf-field"><div id="sales-daterange"></div></div>
+      <div class="rf-field">
+        <select id="filter-customer-select" aria-label="Customer">
           <option value="ALL" selected>All customers</option>
-          ${customersList.map((c) => `<option value="${c.id}">${c.name || 'Unnamed'}</option>`).join('')}
+          ${customersList.map((c) => `<option value="${c.id}">${esc(c.name || 'Unnamed')}</option>`).join('')}
         </select>
       </div>
-      <div class="filter-field">
-        <label class="field-label" for="filter-cashier-select">Cashier / staff</label>
-        <select id="filter-cashier-select" class="input-field">
+      <div class="rf-field">
+        <select id="filter-cashier-select" aria-label="Cashier / staff">
           <option value="ALL" selected>All cashiers</option>
-          ${cashiersList.map((s) => `<option value="${s.id}">${s.full_name || s.email}</option>`).join('')}
+          ${cashiersList.map((s) => `<option value="${s.id}">${esc(s.full_name || s.email)}</option>`).join('')}
         </select>
       </div>
-      <div class="filter-actions">
+      <div class="qs-filter-actions">
         <div class="st-kebab-wrap">
           <button type="button" class="btn btn-outline btn-sm" id="btn-export-menu">EXPORT <i data-lucide="chevron-down"></i></button>
           <div class="st-menu hidden" id="export-menu">
@@ -142,9 +139,12 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   // Bind Preset Filter Chips
   const custSelect = container.querySelector('#filter-customer-select');
   const cashierSelect = container.querySelector('#filter-cashier-select');
+  enhanceSelect(custSelect, { search: 'Search customers' });
+  enhanceSelect(cashierSelect, { search: 'Search employees' });
 
   mountDateRangeFilter(container.querySelector('#sales-daterange'), {
     initial: { start: dateStart, end: dateEnd },
+    variant: 'field',
     onChange: (range) => { dateStart = range.start; dateEnd = range.end; loadView(); },
   });
 

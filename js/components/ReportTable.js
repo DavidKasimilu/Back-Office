@@ -3,6 +3,7 @@
 //
 // columns: [{ key, label, align, hidden, text(row), html?(row) }]
 //   text() feeds search and export, html() (already escaped) is what the cell shows.
+import { enhanceSelects } from './FilterSelect.js';
 import { esc } from './format.js';
 import { loadingState, errorState } from './States.js';
 import { Exporter } from './Exporter.js';
@@ -112,6 +113,7 @@ export function createReportTable(root, { id, columns, exportName, exportTitle, 
       <span>Page ${page} of ${pages}</span>
       <button type="button" class="rt-icon" data-page="-1" aria-label="Previous page" ${page <= 1 ? 'disabled' : ''}><i data-lucide="chevron-left"></i></button>
       <button type="button" class="rt-icon" data-page="1" aria-label="Next page" ${page >= pages ? 'disabled' : ''}><i data-lucide="chevron-right"></i></button>`;
+    enhanceSelects(footer, 'select[data-per-page]');
     icons(body);
     icons(footer);
   }

@@ -1,5 +1,6 @@
 // Shift Management: the Shifts list (this month by default, latest first), the shift report modal and
 // the Start / Close dialog. Also used for Sales > Shifts.
+import { enhanceSelect } from '../components/FilterSelect.js';
 import { loadingState } from '../components/States.js';
 import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
@@ -461,9 +462,9 @@ export async function mount(container) {
   let seq = 0;
 
   container.innerHTML = `
-    <div class="filter-bar rt-filters">
-      <div class="filter-field"><div data-range></div></div>
-      <div class="filter-field"><select data-status aria-label="Status">
+    <div class="dash-card qs-filters">
+      <div class="rf-field"><div data-range></div></div>
+      <div class="rf-field"><select data-status aria-label="Status">
         <option value="all">All shifts</option><option value="open">Open</option><option value="closed">Closed</option>
       </select></div>
     </div>
@@ -497,6 +498,7 @@ export async function mount(container) {
     onChange: (r) => { range = { from: r.start, to: r.end }; state.range = range; load(); },
   });
   const statusEl = container.querySelector('[data-status]');
+  enhanceSelect(statusEl);
   statusEl.value = status;
   statusEl.onchange = () => { status = statusEl.value; state.status = status; load(); };
 
