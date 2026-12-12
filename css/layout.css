@@ -428,7 +428,8 @@ svg.lucide, i[data-lucide] {
 }
 
 /* The receipt viewer needs a bit more room than a form drawer, for its 4-column items table */
-#rcpt-drawer { --drawer-width: 460px; }
+#rcpt-drawer { --drawer-width: 720px; max-width: 100vw; }
+#rcpt-drawer .drawer-form { padding: 0; }
 
 .drawer-content {
   height: 100%;
