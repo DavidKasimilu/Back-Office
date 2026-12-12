@@ -652,6 +652,8 @@ html.booting #app-container, html.booting #auth-container { visibility: hidden; 
 .dc-profit { --c: var(--chart-profit); }
 .dc-discount { --c: var(--chart-discount); }
 .dc-refund { --c: var(--chart-refund); }
+.dc-receipts { --c: var(--chart-receipts); }
+.dc-customers { --c: var(--chart-customers); }
 .dc-key { display: inline-block; flex-shrink: 0; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
 .dc-tip { position: absolute; z-index: 3; min-width: 140px; padding: 8px 12px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius-md); box-shadow: var(--shadow-md); font-size: var(--text-sm); pointer-events: none; }
 .dc-tip[hidden] { display: none; }

@@ -3,7 +3,8 @@
 // dc-discount, dc-refund) that css/layout.css maps to a --chart-* token, so both themes work.
 //
 //   const chart = mountChart(el, 'bar' | 'line');
-//   chart.set({ label, categories: [{ label, title }], series: [{ key, name, values }] });
+//   chart.set({ label, categories: [{ label, title }], series: [{ key, name, values }], yTitle?, integer? });
+//   (yTitle = rotated axis caption; integer = whole-number gridlines, for counts)
 //   chart.destroy();
 //
 // The SVG is redrawn at the real pixel width of `el`, so text stays sharp and the chart follows
@@ -24,11 +25,12 @@ function niceStep(raw) {
 }
 
 /** Round axis for the data. Always includes 0. With no data it is 0 to 5, like an empty chart should look. */
-export function niceScale(minV, maxV, intervals = 5) {
+export function niceScale(minV, maxV, intervals = 5, integer = false) {
   if (!(maxV > 0) && !(minV < 0)) return { min: 0, max: 5, ticks: [0, 1, 2, 3, 4, 5] };
   const lo = Math.min(0, minV);
   const hi = Math.max(0, maxV);
-  const step = niceStep((hi - lo) / intervals);
+  let step = niceStep((hi - lo) / intervals);
+  if (integer) step = Math.max(1, Math.round(step));       // counts never get 0.5 gridlines
   const max = hi > 0 ? (Math.floor(hi / step) + 1) * step : 0;     // always a little headroom above the tallest bar
   const min = lo < 0 ? (Math.ceil(lo / step) - 1) * step : 0;
   const count = Math.round((max - min) / step);
@@ -80,12 +82,12 @@ function barPath(x, base, tip, w) {
 // ---------------------------------------------------------------------------------------------
 function frame(W, cfg, intervals) {
   const all = cfg.series.flatMap((s) => s.values);
-  const scale = niceScale(Math.min(0, ...all), Math.max(0, ...all), intervals);
+  const scale = niceScale(Math.min(0, ...all), Math.max(0, ...all), intervals, cfg.integer);
   const widest = Math.max(...scale.ticks.map((v) => fmt2(v).length));
   const longest = Math.max(1, ...cfg.categories.map((c) => c.label.length));
   const m = {
     t: 12, r: 16,
-    l: Math.max(48, Math.round(widest * 7.2 + 20)),
+    l: Math.max(48, Math.round(widest * 7.2 + 20)) + (cfg.yTitle ? 22 : 0),
     b: Math.round(longest * 6.4 * 0.72 + 22),            // room for labels turned 45 degrees
   };
   const H = cfg.height || (W < PHONE ? 290 : 360);
@@ -118,6 +120,10 @@ function axes(f, cfg, { horizontalGrid }) {
     out += `<text x="${x.toFixed(1)}" y="${bottom + 16}" text-anchor="end" transform="rotate(-45 ${x.toFixed(1)} ${bottom + 16})">${esc(c.label)}</text>`;
   });
   out += `<line class="dc-base" x1="${m.l}" x2="${W - m.r}" y1="${bottom}" y2="${bottom}"/>`;
+  if (cfg.yTitle) {
+    const cy = ((m.t + bottom) / 2).toFixed(1);
+    out += `<text class="dc-ytitle" x="12" y="${cy}" text-anchor="middle" transform="rotate(-90 12 ${cy})">${esc(cfg.yTitle)}</text>`;
+  }
   return out;
 }
 

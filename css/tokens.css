@@ -75,6 +75,12 @@
   --chart-profit: #ffa726;
   --chart-discount: #42a5f5;
   --chart-refund: #66bb6a;
+  --chart-receipts: #7cb5ec;
+  --chart-customers: #f3f26b;
+  --stat-green: #4caf50;
+  --stat-orange: #ff9800;
+  --stat-pink: #e91e63;
+  --stat-slate: #607d8b;
   --chart-grid: #e5e7eb;
 
   /* ---- Controls ------------------------------------------------------- */

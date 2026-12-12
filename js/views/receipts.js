@@ -10,6 +10,9 @@ import { openReceiptDetail } from '../components/ReceiptViewer.js';
 import { mountDateRangeFilter, startOfDayISO, endOfDayISO } from '../components/DateRangeFilter.js';
 import { createReportTable } from '../components/ReportTable.js';
 import { loadTerminals, terminalName } from '../components/terminals.js';
+import { mountFilterSelect } from '../components/FilterSelect.js';
+import { mountTimeFilter, hourText } from '../components/TimeFilter.js';
+import { mountChart, fmt2 } from '../components/DashCharts.js';
 import { esc, money, ymd, shortDate, clock, dateTime, fetchAll } from '../components/format.js';
 
 const personName = (p) => p?.full_name || p?.email || 'Staff';
@@ -38,12 +41,66 @@ const COLUMNS = [
   { key: 'view', label: 'View', text: () => '', html: () => '<button type="button" class="rt-view" data-view>View</button>' },
 ];
 
+// ---- headline numbers + chart ---------------------------------------------------------------------
+const STATS = [
+  { key: 'receipts', label: 'Total number of receipts', tone: 'green' },
+  { key: 'refunds', label: 'Total number of refunds', tone: 'orange' },
+  { key: 'customers', label: 'Total unique customers', tone: 'pink' },
+  { key: 'amount', label: 'Total amount', tone: 'slate' },
+];
+const TYPE_OPTIONS = [
+  { value: 'ALL', label: 'All receipts (Default)' },
+  { value: 'TAX', label: 'Tax / charge receipts' },
+  { value: 'NONTAX', label: 'Non-tax / charge receipts' },
+];
+const CHART_TYPES = [{ value: 'line', label: 'Line' }, { value: 'bar', label: 'Bar' }];
+const GROUPS = [
+  { value: 'hour', label: 'Hours' }, { value: 'day', label: 'Days' },
+  { value: 'week', label: 'Weeks' }, { value: 'month', label: 'Months' },
+];
+
+const pad2 = (n) => String(n).padStart(2, '0');
+const localMidnight = (s) => new Date(`${s}T00:00:00`);
+const dayDiff = (a, b) => Math.round((localMidnight(b) - localMidnight(a)) / 864e5);   // whole local days, DST-safe
+const addDays = (s, n) => { const d = localMidnight(s); d.setDate(d.getDate() + n); return ymd(d); };
+const monthIndex = (s) => { const [y, m] = s.split('-').map(Number); return y * 12 + (m - 1); };
+const monthName = (i) => new Date(Math.floor(i / 12), i % 12, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+
+// Buckets for the chart: hour of day (over the whole range), each day, each 7 days from the start, each month.
+function bucketPlan(group, start, end, win) {
+  if (group === 'hour') return { unit: 'hour', first: win.from, count: win.to - win.from + 1 };
+  if (group === 'week') return { unit: 'week', count: Math.floor(dayDiff(start, end) / 7) + 1 };
+  if (group === 'month') return { unit: 'month', count: monthIndex(end) - monthIndex(start) + 1 };
+  return { unit: 'day', count: dayDiff(start, end) + 1 };
+}
+function bucketOf(createdAt, start, plan) {
+  const d = new Date(createdAt);
+  if (plan.unit === 'hour') return d.getHours() - plan.first;
+  if (plan.unit === 'month') return monthIndex(ymd(d)) - monthIndex(start);
+  const i = dayDiff(start, ymd(d));
+  return plan.unit === 'week' ? Math.floor(i / 7) : i;
+}
+function bucketLabels(start, plan) {
+  return Array.from({ length: plan.count }, (_, i) => {
+    if (plan.unit === 'hour') { const h = plan.first + i; return { label: hourText(h), title: `${hourText(h)} - ${hourText((h + 1) % 24)}` }; }
+    if (plan.unit === 'month') { const t = monthName(monthIndex(start) + i); return { label: t, title: t }; }
+    const day = addDays(start, plan.unit === 'week' ? i * 7 : i);
+    return { label: day, title: plan.unit === 'week' ? `Week of ${day}` : day };
+  });
+}
+
 export async function mountReceipts(container, queryParams = new URLSearchParams()) {
   const today = ymd(new Date());
   let from = today;
   let to = today;
   let customerId = 'ALL';
   let cashierId = 'ALL';
+  let win = { from: 0, to: 23 };       // time-of-day filter, hours inclusive
+  let receiptType = 'ALL';
+  let chartType = 'line';
+  let group = null;                    // null = pick for the range (hours for one day, days otherwise)
+  let all = [];                        // everything the server returned for the date / customer / employee
+  let shown = [];                      // ... after the time and receipt-type filters: what every part below uses
   let selectedIds = [];
   let selecting = false;
   let seq = 0;
@@ -57,23 +114,141 @@ export async function mountReceipts(container, queryParams = new URLSearchParams
   const staff = new Map((staffRes.data || []).map((s) => [s.id, s.full_name || s.email]));
 
   container.innerHTML = `
-    <div class="filter-bar rt-filters">
-      <div class="filter-field"><div data-range></div></div>
-      <div class="filter-field"><select data-customer aria-label="Customer">
-        <option value="ALL">All customers</option>
-        ${customers.map((c) => `<option value="${esc(c.id)}">${esc(c.name || 'Unnamed')}</option>`).join('')}
-      </select></div>
-      <div class="filter-field"><select data-cashier aria-label="Employee"></select></div>
+    <div class="dash-card rcpt-filters">
+      <div class="rf-field" data-range></div>
+      <div class="rf-field" data-time></div>
+      <div class="rf-field" data-customer></div>
+      <div class="rf-field" data-cashier></div>
+      <div class="rf-field" data-type></div>
     </div>
+
+    <section class="dash-card rcpt-stats" aria-label="Receipt totals">
+      ${STATS.map((t) => `
+        <div class="rs-item">
+          <span class="rs-icon rs-${t.tone}"><i data-lucide="receipt-text"></i></span>
+          <div class="rs-text">
+            <div class="rs-label">${t.label}</div>
+            <div class="rs-value" data-stat="${t.key}"><span class="sk sk-line"></span></div>
+          </div>
+        </div>`).join('')}
+    </section>
+
+    <section class="dash-card rcpt-chart" aria-label="Receipts over time">
+      <div class="rc-empty" data-chart-empty hidden>
+        <span class="rc-empty-icon"><i data-lucide="clipboard-list"></i></span>
+        <div>No data to display</div>
+      </div>
+      <div data-chart-body hidden>
+        <div class="rc-head">
+          <div class="rf-field rc-sel" data-chart-type></div>
+          <div class="rf-field rc-sel" data-chart-group></div>
+        </div>
+        <div data-chart></div>
+        <div class="dash-legend rc-legend">
+          <span class="dash-legend-item"><i class="dc-key dc-receipts"></i>Receipt(s) count</span>
+          <span class="dash-legend-item"><i class="dc-key dc-customers"></i>Unique customers</span>
+        </div>
+      </div>
+    </section>
+
     <div data-list></div>`;
 
-  const cashierSelect = container.querySelector('[data-cashier]');
+  const customerOptions = () => [
+    { value: 'ALL', label: 'All customers' },
+    { value: 'NONE', label: 'No customer' },
+    ...customers.map((c) => ({ value: c.id, label: c.name || 'Unnamed', sub: c.phone || '' })),
+  ];
+  const cashierOptions = () => [
+    { value: 'ALL', label: 'All employees' },
+    ...[...staff].map(([id, name]) => ({ value: id, label: name })),
+  ];
+  const q = (sel) => container.querySelector(sel);
+
+  const timeFilter = mountTimeFilter(q('[data-time]'), {
+    onChange: (w) => { win = w; applyFilters(); },
+  });
+  const customerSel = mountFilterSelect(q('[data-customer]'), {
+    options: customerOptions(), value: customerId, search: 'Search customers', label: 'Customer',
+    onChange: (v) => { customerId = v; load(); },
+  });
+  const cashierSel = mountFilterSelect(q('[data-cashier]'), {
+    options: cashierOptions(), value: cashierId, search: 'Search employees', label: 'Employee',
+    onChange: (v) => { cashierId = v; load(); },
+  });
+  const typeSel = mountFilterSelect(q('[data-type]'), {
+    options: TYPE_OPTIONS, value: receiptType, label: 'Receipt type',
+    onChange: (v) => { receiptType = v; applyFilters(); },
+  });
+  const chartTypeSel = mountFilterSelect(q('[data-chart-type]'), {
+    options: CHART_TYPES, value: chartType, label: 'Chart type',
+    onChange: (v) => { chartType = v; remountChart(); paintChart(); },
+  });
+  const groupSel = mountFilterSelect(q('[data-chart-group]'), {
+    options: GROUPS, value: 'day', label: 'Group by',
+    onChange: (v) => { group = v; paintChart(); },
+  });
+  const effectiveGroup = () => group || (from === to ? 'hour' : 'day');
+
+  let chart = mountChart(q('[data-chart]'), chartType);
+  function remountChart() { chart.destroy(); chart = mountChart(q('[data-chart]'), chartType); }
+
   function fillStaff() {
-    cashierSelect.innerHTML = '<option value="ALL">All employees</option>' +
-      [...staff].map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('');
-    cashierSelect.value = cashierId;
+    cashierSel.setOptions(cashierOptions());
   }
-  fillStaff();
+
+  function paintStats() {
+    const sold = shown.filter((o) => o.order_status !== 'refunded');
+    const refunds = shown.length - sold.length;
+    const unique = new Set(sold.map((o) => o.customer_id).filter(Boolean)).size;
+    const amount = sold.reduce((t, o) => t + Number(o.total || 0), 0);
+    const vals = { receipts: sold.length.toLocaleString('en-US'), refunds: refunds.toLocaleString('en-US'), customers: unique.toLocaleString('en-US'), amount: fmt2(amount) };
+    STATS.forEach((t) => { q(`[data-stat="${t.key}"]`).textContent = vals[t.key]; });
+  }
+
+  function paintChart() {
+    const g = effectiveGroup();
+    groupSel.setValue(g);
+    const empty = !shown.length;
+    q('[data-chart-empty]').hidden = !empty;
+    q('[data-chart-body]').hidden = empty;
+    if (window.lucide) window.lucide.createIcons({ root: q('[data-chart-empty]') });
+    if (empty) return;
+
+    const plan = bucketPlan(g, from, to, win);
+    const counts = new Array(plan.count).fill(0);
+    const people = Array.from({ length: plan.count }, () => new Set());
+    shown.forEach((o) => {
+      if (o.order_status === 'refunded') return;
+      const i = bucketOf(o.created_at, from, plan);
+      if (i < 0 || i >= plan.count) return;
+      counts[i] += 1;
+      if (o.customer_id) people[i].add(o.customer_id);
+    });
+    chart.set({
+      label: 'Receipts and unique customers',
+      categories: bucketLabels(from, plan),
+      series: [
+        { key: 'receipts', name: 'Receipt(s) count', values: counts },
+        { key: 'customers', name: 'Unique customers', values: people.map((p) => p.size) },
+      ],
+      yTitle: 'Count',
+      integer: true,
+    });
+  }
+
+  // Time-of-day and receipt-type are worked out here, so changing them never needs another request.
+  function applyFilters() {
+    shown = all.filter((o) => {
+      const h = new Date(o.created_at).getHours();
+      if (h < win.from || h > win.to) return false;
+      if (receiptType === 'TAX') return Number(o.tax_amount) > 0;
+      if (receiptType === 'NONTAX') return !(Number(o.tax_amount) > 0);
+      return true;
+    });
+    paintStats();
+    paintChart();
+    table.setRows(shown);
+  }
 
   const canDelete = canPerformAction('can_void_receipts');
   const actions = [];
@@ -129,12 +304,13 @@ export async function mountReceipts(container, queryParams = new URLSearchParams
         .lte('created_at', endOfDayISO(to))
         .order('created_at', { ascending: false })
         .order('id');
-      if (customerId !== 'ALL') query = query.eq('customer_id', customerId);
+      if (customerId === 'NONE') query = query.is('customer_id', null);
+      else if (customerId !== 'ALL') query = query.eq('customer_id', customerId);
       if (cashierId !== 'ALL') query = query.eq('cashier_id', cashierId);
       return query;
     });
     if (!alive || mine !== seq) return;
-    if (error) { table.setError(error.message); return; }
+    if (error) { all = []; shown = []; paintStats(); paintChart(); table.setError(error.message); return; }
 
     // terminal = the device of the shift the receipt was sold in
     const shiftIds = [...new Set(orders.map((o) => o.shift_id).filter(Boolean))];
@@ -152,7 +328,8 @@ export async function mountReceipts(container, queryParams = new URLSearchParams
       if (o.cashier_id && !staff.has(o.cashier_id)) staff.set(o.cashier_id, personName(o.cashier));
     });
     fillStaff();
-    table.setRows(orders);
+    all = orders;
+    applyFilters();
   }
 
   // CSV import for receipts recorded elsewhere (e.g. a till that was offline) - expects a header
@@ -206,13 +383,11 @@ export async function mountReceipts(container, queryParams = new URLSearchParams
     };
   }
 
-  const range = mountDateRangeFilter(container.querySelector('[data-range]'), {
+  const range = mountDateRangeFilter(q('[data-range]'), {
     initial: { start: from, end: to },
     variant: 'field',
     onChange: (r) => { from = r.start; to = r.end; load(); },
   });
-  container.querySelector('[data-customer]').onchange = (e) => { customerId = e.target.value; load(); };
-  cashierSelect.onchange = () => { cashierId = cashierSelect.value; load(); };
   const unsubscribe = globalState.subscribeKey('orders', () => load());
 
   load();
@@ -224,6 +399,8 @@ export async function mountReceipts(container, queryParams = new URLSearchParams
     alive = false;
     unsubscribe?.();
     range.destroy();
+    [timeFilter, customerSel, cashierSel, typeSel, chartTypeSel, groupSel].forEach((c) => c.destroy());
+    chart.destroy();
     table.destroy();
   };
 }
