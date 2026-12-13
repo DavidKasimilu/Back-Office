@@ -2082,3 +2082,35 @@ input:focus, select:focus, textarea:focus {
 .ef .form-group > input[type="number"] { border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 0; padding-left: 0; box-shadow: none; }
 .ef .btn-primary:disabled { background: var(--bg-hover); color: var(--text-subtle); border-color: transparent; box-shadow: none; cursor: not-allowed; }
 @media (max-width: 640px) { .form-page.ef .form-card { padding: 22px 18px; } }
+
+/* sales by payment types: Export menu above the list */
+.sbp-export { display: flex; justify-content: flex-end; margin-bottom: var(--space-3); }
+.sbp-export .rt-export { margin-right: 0; }
+.sbp-export .st-menu { right: 0; left: auto; }
+.sbp-row strong { margin-left: var(--space-4); }
+
+/* modifiers */
+.mod-empty { max-width: 694px; text-align: center; padding: 48px 28px 40px; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.mod-empty h3 { justify-content: center; font-size: 1.15rem; font-weight: 500; color: var(--text-secondary); margin: 6px 0 0; }
+.mod-empty p { color: var(--text-muted); margin: 0 0 8px; }
+.mod-page { max-width: 880px; }
+.mod-page .form-card h3 { font-size: 1.15rem; margin-bottom: 4px; }
+.mod-sub { font-size: 0.9rem; color: var(--text-muted); margin: 0 0 18px; }
+.mod-name { max-width: 420px; }
+.mod-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
+.mod-table th { color: var(--text-muted); font-weight: 600; font-size: 0.85rem; }
+.mod-table .text-right { text-align: right; }
+.mod-none { text-align: center; color: var(--text-muted); padding: 22px 8px; }
+.mod-avail { width: 140px; }
+.mod-check { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 14px; cursor: pointer; font-size: 0.95rem; }
+.mod-check input, .mod-table input[type="checkbox"] { width: 18px; height: 18px; padding: 0; accent-color: var(--primary); box-shadow: none; }
+.mod-toggle { text-align: right; padding: 10px 4px 0; }
+.btn-link { background: none; border: 0; color: var(--text-muted); font-weight: 600; cursor: pointer; font: inherit; font-weight: 600; }
+.mod-pricing { font-size: 1.05rem; font-weight: 500; margin: 6px 0 8px; }
+.mod-two { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 480px) { .mod-two { grid-template-columns: 1fr; gap: 0; } }
+.mod-page .table-wrap { overflow-x: auto; }
+.mod-page .mod-table { width: 100%; }
+@media (max-width: 640px) { .mod-avail { width: 84px; } .mod-table th, .mod-table td { padding-left: 8px; padding-right: 8px; } }
+.mod-page .mod-table { min-width: 0 !important; }
+@media (max-width: 640px) { .mod-table th { font-size: 0.7rem; letter-spacing: 0; } .mod-table .btn-icon { padding: 4px; } }

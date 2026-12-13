@@ -12,6 +12,8 @@ import { mountSalesByProduct } from './salesByProduct.js';
 import { mountSalesByCategory } from './salesByCategory.js';
 import { mountSalesSummary } from './salesSummary.js';
 import { mountSalesDiscounts } from './salesDiscounts.js';
+import { mountSalesPayments } from './salesPayments.js';
+import { mountSalesModifiers } from './salesModifiers.js';
 import { PieChart } from '../components/PieChart.js';
 import { enhanceSelect } from '../components/FilterSelect.js';
 import { esc, ymd } from '../components/format.js';
@@ -27,6 +29,8 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   if (activeTab === 'sales-by-category') return mountSalesByCategory(container);
   if (activeTab === 'sales-by-discount') return mountSalesDiscounts(container);
   if (activeTab === 'sales-summary') return mountSalesSummary(container);
+  if (activeTab === 'sales-by-payment-type') return mountSalesPayments(container);
+  if (activeTab === 'sales-by-modifiers') return mountSalesModifiers(container);
 
   const currency = globalState.preferences?.currency || 'KES';
   let unsubs = [];
@@ -185,11 +189,6 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
     tableArea.innerHTML = loadingState('Loading report…');
 
     switch (activeTab) {
-      case 'sales-by-payment-type':
-        currentReportTitle = 'Sales Volume by Payment Method';
-        await renderSalesByPaymentType(tableArea, chartArea);
-        break;
-
       case 'taxes':
         currentReportTitle = 'Tax Breakdown Report';
         await renderTaxesReport(tableArea, chartArea);
@@ -236,11 +235,6 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
         await renderSalesByOrders(tableArea, chartArea);
         break;
 
-      case 'sales-by-modifiers':
-        currentReportTitle = 'Sales by Modifiers & Variants';
-        await renderSalesByModifiers(tableArea, chartArea);
-        break;
-
       case 'product-sales-by-other-staff':
         currentReportTitle = 'Auxiliary Staff Attributed Sales';
         await renderAuxiliaryStaffSales(tableArea, chartArea);
@@ -277,44 +271,6 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   // =========================================================================
   // VIEW RENDERERS WITH EXPLICIT FOREIGN KEY RELATIONS
   // =========================================================================
-
-  async function renderSalesByPaymentType(target, chartTarget) {
-    let query = supabase.from('payments').select('amount, payment_method, orders!inner(shop_id, created_at, customer_id, cashier_id)').eq('orders.is_deleted', false);
-    query = query.eq('orders.shop_id', globalState.activeShopId || NIL_UUID);
-    if (dateStart) query = query.gte('orders.created_at', startOfDayISO(dateStart));
-    if (dateEnd) query = query.lte('orders.created_at', endOfDayISO(dateEnd));
-
-    const { data, error } = await query;
-    if (error) {
-      target.innerHTML = errorState(`${error.message}`);
-      return;
-    }
-
-    const map = {};
-    data?.forEach((p) => {
-      const m = (p.payment_method || 'CASH').toUpperCase();
-      map[m] = (map[m] || 0) + Number(p.amount || 0);
-    });
-
-    const rows = Object.entries(map).map(([m, val]) => ({ method: m, total: val }));
-    currentReportData = rows;
-    currentReportColumns = [
-      { label: 'Payment Method', key: 'method' },
-      { label: 'Total Volume', key: 'total' }
-    ];
-
-    const chartSeries = rows.map(r => ({ label: r.method, value: r.total }));
-    PieChart.render(chartTarget, chartSeries, { title: 'Payment Channel Breakdown', currency });
-
-    renderDataTable({
-      targetId: 'sales-table-content',
-      columns: [
-        { label: 'Payment Method', key: 'method', render: (v) => `<strong>${v}</strong>` },
-        { label: 'Total Volume', key: 'total', render: (v) => `${Number(v).toLocaleString()} ${currency}` },
-      ],
-      data: rows,
-    });
-  }
 
   async function renderTaxesReport(target, chartTarget) {
     let query = supabase.from('orders').select('receipt_no, subtotal, tax_amount, total, created_at').gt('tax_amount', 0).eq('is_deleted', false);
@@ -604,19 +560,6 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
       data: orders || [],
       actionLabel: 'View',
       onAction: (a, id) => openReceiptDetail(id),
-    });
-  }
-
-  async function renderSalesByModifiers(target, chartTarget) {
-    currentReportData = [];
-    currentReportColumns = [];
-    // There is no order <-> modifier linkage in the schema yet (order_items has no modifier
-    // reference, and there's no order_item_modifiers table) - so this can't be computed from real
-    // data. Say so plainly instead of implying zero modifier sales happened in the period.
-    target.innerHTML = emptyState({
-      icon: 'puzzle',
-      title: 'Not available yet',
-      text: 'Sales can\'t be broken down by modifier until orders record which modifiers were applied to each item - that link doesn\'t exist in the data yet.',
     });
   }
 
