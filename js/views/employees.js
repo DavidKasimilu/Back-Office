@@ -67,17 +67,17 @@ export async function mount(container, _tab, query) {
 // ===========================================================================
 // Shared: one-time credentials dialog, password reset, delete
 // ===========================================================================
-function showCredentialsModal(title, fullName, email, password) {
+function showCredentialsModal(title, fullName, email, password, pin = '') {
   Modal.open({
     title,
     content: `
       <p style="margin-bottom:10px;">Share these sign-in details with <strong>${esc(fullName)}</strong>. Copy it now.</p>
       <div style="background:var(--bg-subtle); border:1px solid var(--border-subtle); border-radius:6px; padding:12px; font-family:monospace; user-select:all;">
         Email: ${esc(email)}<br/>
-        Temporary password: <strong>${esc(password)}</strong>
+        ${password ? `Password: <strong>${esc(password)}</strong>` : ''}${pin ? `<br/>POS PIN: <strong>${esc(pin)}</strong>` : ''}
       </div>
       <button type="button" id="btn-copy-credentials" class="btn btn-outline btn-sm" style="margin-top:10px;">Copy details</button>
-      <p style="margin-top:10px; font-size:0.8rem; color:var(--text-muted);">This password is for the back office. On the POS they sign in with their 4-digit PIN. Passwords are case-sensitive; ask them to change it from their profile after the first sign-in. Administrators can view it again on the employee page until the employee changes it.</p>
+      <p style="margin-top:10px; font-size:0.8rem; color:var(--text-muted);">The password is for the back office; on the POS they sign in with their 4-digit PIN. Passwords are case-sensitive; ask them to change it from their profile after the first sign-in. Administrators can view these again on the employee page until the employee changes them.</p>
     `,
   });
   setTimeout(() => {
@@ -85,7 +85,7 @@ function showCredentialsModal(title, fullName, email, password) {
     if (!copyBtn) return;
     copyBtn.onclick = async () => {
       try {
-        await navigator.clipboard.writeText(`Email: ${email}\nPassword: ${password}`);
+        await navigator.clipboard.writeText([`Email: ${email}`, password && `Password: ${password}`, pin && `POS PIN: ${pin}`].filter(Boolean).join('\n'));
         Toast.success('Copied to clipboard.');
       } catch (e) {
         Toast.error('Could not copy. Select the text and copy it manually.');
@@ -913,13 +913,14 @@ async function mountForm(container, editId) {
           }
           const gen = r.data?.temp_password;
           if (gen && gen !== password) {
-            // the sign-in service made its own password instead of using the typed one
+            // an older staff-vault function ignores the typed password and makes its own
             showCredentialsModal('New temporary password', fullName, member.email, gen);
-            Toast.info('The sign-in service generated a password instead of using yours. Update the staff-vault function to accept "password".');
+            Toast.info('The sign-in service generated a password instead of using yours. Redeploy the updated staff-vault function.');
           } else {
             const kept = await callVault({ action: 'store_secret', id: member.id, kind: 'password', value: password });
             if (kept.error) Toast.info('The password was changed, but a viewable copy could not be kept: ' + kept.error);
             Toast.success('Password changed.');
+            setTimeout(() => showCredentialsModal('Sign-in details updated', fullName, member.email, password, body.pos_pin || ''), 250);
           }
         }
         window.location.hash = '#employees';
@@ -954,9 +955,11 @@ async function mountForm(container, editId) {
           if (results.some((r) => r.error)) Toast.info('The employee was added, but a viewable copy of the sign-in details could not be kept.');
         }
         window.location.hash = '#employees';
-        // Only a generated back office password has to be shown (once)
-        if (data.temp_password) {
-          setTimeout(() => showCredentialsModal('Employee created', fullName, email, data.temp_password), 250);
+        // show what was set (the typed password, or the generated one)
+        const shownPw = password || data.temp_password || '';
+        const wantsModal = (shownPw && (role.backoffice_access || isAdminRole)) || (role.pos_access && pinValue);
+        if (wantsModal) {
+          setTimeout(() => showCredentialsModal('Employee created', fullName, email || 'No email (signs in with PIN)', role.backoffice_access || isAdminRole ? shownPw : '', role.pos_access ? pinValue : ''), 250);
         }
       }
     } finally {
