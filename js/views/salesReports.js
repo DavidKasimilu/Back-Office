@@ -58,7 +58,7 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   // Fetch Customers & Cashiers for Filter Dropdowns
   try {
     let custQuery = supabase.from('customers').select('id, name, phone').order('name');
-    let staffQuery = supabase.from('profiles').select('id, full_name, email').order('full_name');
+    let staffQuery = supabase.from('profiles').select('id, full_name, email').is('deleted_at', null).order('full_name');
 
     custQuery = scoped(custQuery);
     staffQuery = scoped(staffQuery);

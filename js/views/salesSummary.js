@@ -38,7 +38,7 @@ export async function mountSalesSummary(container) {
   const staff = new Map();
   const [custRes, staffRes] = await Promise.all([
     scoped(supabase.from('customers').select('id, name, phone')).order('name'),
-    scoped(supabase.from('profiles').select('id, full_name, email')).order('full_name'),
+    scoped(supabase.from('profiles').select('id, full_name, email').is('deleted_at', null)).order('full_name'),
   ]);
   (staffRes.data || []).forEach((p) => staff.set(p.id, personName(p)));
 

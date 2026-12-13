@@ -29,7 +29,7 @@ export async function mountSalesPayments(container) {
   let chartType = 'pie';
 
   const staff = new Map();
-  const staffRes = await scoped(supabase.from('profiles').select('id, full_name, email')).order('full_name');
+  const staffRes = await scoped(supabase.from('profiles').select('id, full_name, email').is('deleted_at', null)).order('full_name');
   (staffRes.data || []).forEach((p) => staff.set(p.id, p.full_name || p.email || 'Staff'));
 
   container.innerHTML = `

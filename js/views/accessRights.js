@@ -74,7 +74,7 @@ async function mountList(container) {
     tableEl.innerHTML = loadingState(`Loading roles...`);
     const [{ roles: list, error }, profRes] = await Promise.all([
       fetchAccessRoles(),
-      supabase.from('profiles').select('id, role, role_id'),
+      supabase.from('profiles').select('id, role, role_id').is('deleted_at', null),
     ]);
     if (error) {
       tableEl.innerHTML = errorState(`Roles are not set up yet. Run the 20261128 migration in Supabase first. (${esc(error.message)})`);
@@ -140,7 +140,7 @@ async function mountForm(container, editId, back) {
   if (isEdit) {
     const [{ roles }, cnt] = await Promise.all([
       fetchAccessRoles(),
-      supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role_id', editId),
+      supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('role_id', editId).is('deleted_at', null),
     ]);
     role = roles.find((r) => r.id === editId) || null;
     employeeCount = cnt.count || 0;

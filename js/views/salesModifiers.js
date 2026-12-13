@@ -15,7 +15,7 @@ const STATS = [
 
 export async function mountSalesModifiers(container) {
   const today = ymd(new Date());
-  const staffRes = await scoped(supabase.from('profiles').select('id, full_name, email')).order('full_name');
+  const staffRes = await scoped(supabase.from('profiles').select('id, full_name, email').is('deleted_at', null)).order('full_name');
   const cashiers = (staffRes.data || []).map((p) => ({ id: p.id, name: p.full_name || p.email || 'Staff' }));
 
   container.innerHTML = `

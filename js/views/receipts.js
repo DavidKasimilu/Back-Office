@@ -79,7 +79,7 @@ export async function mountReceipts(container, queryParams = new URLSearchParams
 
   const [custRes, staffRes] = await Promise.all([
     scoped(supabase.from('customers').select('id, name').order('name')),
-    scoped(supabase.from('profiles').select('id, full_name, email').order('full_name')),
+    scoped(supabase.from('profiles').select('id, full_name, email').is('deleted_at', null).order('full_name')),
   ]);
   const customers = custRes.data || [];
   const staff = new Map((staffRes.data || []).map((s) => [s.id, s.full_name || s.email]));
