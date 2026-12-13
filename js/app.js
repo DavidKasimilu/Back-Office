@@ -8,6 +8,7 @@ import { Toast } from './components/Toast.js';
 import { DeviceTracker } from './components/DeviceTracker.js';
 import { supabase } from './supabaseClient.js';
 import { openSearchModal } from './components/CommandPalette.js';
+import { enhanceSelects } from './components/FilterSelect.js';
 
 let pendingAuthEmail = '';
 let realtimeChannel = null;
@@ -232,23 +233,15 @@ function switchAuthView(viewId) {
   if (active) active.classList.remove('hidden');
 
   const subtitle = document.getElementById('auth-subtitle');
-  switch (viewId) {
-    case 'form-login':
-      subtitle.textContent = 'Sign in to access your backoffice terminal';
-      break;
-    case 'form-register':
-      subtitle.textContent = 'Register a new backoffice administrator account';
-      break;
-    case 'form-otp':
-      subtitle.textContent = 'Enter the 8-digit code delivered to your inbox';
-      break;
-    case 'form-forgot':
-      subtitle.textContent = 'Reset your portal password via email OTP';
-      break;
-    case 'form-reset-password':
-      subtitle.textContent = 'Set and confirm your new secure password';
-      break;
-  }
+  const title = document.getElementById('auth-title');
+  const TEXT = {
+    'form-login': ['Welcome back!', 'Sign in to your QuickSell POS account'],
+    'form-register': ['Create your account', 'Register your store to get started'],
+    'form-otp': ['Verify your email', 'Enter the 8-digit code delivered to your inbox'],
+    'form-forgot': ['Forgot password?', 'We will email you a reset code'],
+    'form-reset-password': ['New password', 'Enter the code and choose a new password'],
+  };
+  if (TEXT[viewId]) { title.textContent = TEXT[viewId][0]; subtitle.textContent = TEXT[viewId][1]; }
 
   if (window.lucide) window.lucide.createIcons();
 }
@@ -265,6 +258,30 @@ function bindAuthFormTransitions() {
 
   const login2 = document.getElementById('link-goto-login-2');
   if (login2) login2.onclick = (e) => { e.preventDefault(); switchAuthView('form-login'); };
+
+  // eye buttons on password fields
+  document.querySelectorAll('.auth-form [data-eye]').forEach((b) => {
+    b.onclick = () => {
+      const input = document.getElementById(b.dataset.eye);
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      b.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      b.innerHTML = `<i data-lucide="${show ? 'eye' : 'eye-off'}"></i>`;
+      if (window.lucide) window.lucide.createIcons({ root: b });
+    };
+  });
+  // dropdowns in the register form use the app's own menu (no phone-style picker)
+  enhanceSelects(document.getElementById('form-register'));
+
+  // "Remember me" keeps only the email address on this device (never the password)
+  const remember = document.getElementById('login-remember');
+  try {
+    const saved = window.localStorage.getItem('qs_remember_email');
+    if (saved && remember) {
+      remember.checked = true;
+      document.getElementById('login-email').value = saved;
+    }
+  } catch (e) { /* storage blocked */ }
 
   const cancelOtp = document.getElementById('btn-cancel-otp');
   if (cancelOtp) cancelOtp.onclick = () => { switchAuthView('form-login'); };
@@ -287,6 +304,10 @@ function bindAuthActions() {
 
       try {
         await Auth.signIn(email, password);
+        try {
+          if (document.getElementById('login-remember')?.checked) window.localStorage.setItem('qs_remember_email', email);
+          else window.localStorage.removeItem('qs_remember_email');
+        } catch (e) { /* storage blocked */ }
         DeviceTracker.startTracking();
         showAuthOverlay(false);
 
@@ -302,7 +323,7 @@ function bindAuthActions() {
         Toast.error(err.message || 'Login failed. Verify credentials.');
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Sign In';
+        btn.textContent = 'Sign in';
       }
     };
   }

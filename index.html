@@ -54,113 +54,89 @@
           <img src="assets/logo.png" alt="QuickSell POS" class="brand-logo-img" width="150" height="93" />
           <h1 class="sr-only">QuickSell POS</h1>
         </div>
-        <p id="auth-subtitle">Sign in to access your backoffice terminal</p>
+        <h2 id="auth-title" class="auth-title">Welcome back!</h2>
+        <p id="auth-subtitle">Sign in to your QuickSell POS account</p>
       </div>
 
       <!-- Sign In View -->
       <form id="form-login" class="auth-form">
-        <div class="form-group">
-          <label for="login-email">Email Address</label>
-          <div class="input-icon-wrap">
-            <i data-lucide="mail"></i>
-            <input type="email" id="login-email" required placeholder="name@company.com" autocomplete="email" />
-          </div>
+        <div class="uf">
+          <input type="email" id="login-email" required placeholder=" " autocomplete="email" />
+          <label for="login-email">Email</label>
         </div>
-        <div class="form-group">
-          <div class="label-row">
-            <label for="login-password">Password</label>
-            <a href="#" id="link-goto-forgot" class="text-link">Forgot password?</a>
-          </div>
-          <div class="input-icon-wrap">
-            <i data-lucide="lock"></i>
-            <input type="password" id="login-password" required placeholder="••••••••" autocomplete="current-password" />
-          </div>
+        <div class="uf">
+          <input type="password" id="login-password" required placeholder=" " autocomplete="current-password" />
+          <label for="login-password">Password</label>
+          <button type="button" class="uf-eye" data-eye="login-password" aria-label="Show password"><i data-lucide="eye-off"></i></button>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Sign In</button>
-        <p class="auth-switch">Don't have an account? <a href="#" id="link-goto-register">Create one</a></p>
+        <div class="auth-opts">
+          <label class="auth-check"><input type="checkbox" id="login-remember" /> <span>Remember me</span></label>
+          <a href="#" id="link-goto-forgot" class="auth-link">Forgot password?</a>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block auth-btn">Sign in</button>
+        <p class="auth-switch">Don't have an account? <a href="#" id="link-goto-register" class="auth-link">Create one</a></p>
       </form>
 
       <!-- Registration View -->
       <form id="form-register" class="auth-form hidden">
-        <div class="form-group">
-          <label for="reg-fullname">Owner / Full Name</label>
-          <div class="input-icon-wrap">
-            <i data-lucide="user"></i>
-            <input type="text" id="reg-fullname" placeholder="e.g. David Kasimilu" required autocomplete="name" />
-          </div>
+        <div class="uf">
+          <input type="text" id="reg-fullname" placeholder=" " required autocomplete="name" />
+          <label for="reg-fullname">Owner / full name</label>
         </div>
 
-        <div class="form-row" style="display:flex; gap:12px;">
-          <div class="form-group" style="flex:1;">
-            <label for="reg-business-name">Business Name</label>
-            <div class="input-icon-wrap">
-              <i data-lucide="store"></i>
-              <input type="text" id="reg-business-name" placeholder="Store or Company name" required />
-            </div>
-          </div>
-          <div class="form-group" style="flex:1;">
-            <label for="reg-business-type">Business Type</label>
-            <select id="reg-business-type" required>
-              <option value="retail">Retail Store</option>
-              <option value="supermarket">Supermarket / Grocery</option>
-              <option value="restaurant">Restaurant / Fast Food</option>
-              <option value="cafe">Cafe / Bakery</option>
-              <option value="pharmacy">Chemist / Pharmacy</option>
-              <option value="electronics">Electronics / Hardware</option>
-              <option value="services">Services / Salon</option>
-              <option value="other">Other Business</option>
-            </select>
-          </div>
+        <div class="uf">
+          <input type="text" id="reg-business-name" placeholder=" " required />
+          <label for="reg-business-name">Business name</label>
         </div>
 
-        <div class="form-row" style="display:flex; gap:12px;">
-          <div class="form-group" style="flex:1;">
-            <label for="reg-phone">Phone Number</label>
-            <div class="input-icon-wrap">
-              <i data-lucide="phone"></i>
-              <input type="tel" id="reg-phone" placeholder="e.g. +254 7..." required autocomplete="tel" />
-            </div>
-          </div>
-          <div class="form-group" style="flex:1;">
-            <label for="reg-country">Country</label>
-            <select id="reg-country" required>
-              <option value="Kenya" selected>Kenya</option>
-              <option value="Tanzania">Tanzania</option>
-              <option value="Uganda">Uganda</option>
-              <option value="Rwanda">Rwanda</option>
-              <option value="Nigeria">Nigeria</option>
-              <option value="South Africa">South Africa</option>
-              <option value="United Kingdom">United Kingdom</option>
-              <option value="United States">United States</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
+        <div class="uf uf-select">
+          <select id="reg-business-type" required>
+            <option value="retail">Retail Store</option>
+            <option value="supermarket">Supermarket / Grocery</option>
+            <option value="restaurant">Restaurant / Fast Food</option>
+            <option value="cafe">Cafe / Bakery</option>
+            <option value="pharmacy">Chemist / Pharmacy</option>
+            <option value="electronics">Electronics / Hardware</option>
+            <option value="services">Services / Salon</option>
+            <option value="other">Other Business</option>
+          </select>
+          <label for="reg-business-type">Business type</label>
         </div>
 
-        <div class="form-group">
-          <label for="reg-email">Account Email</label>
-          <div class="input-icon-wrap">
-            <i data-lucide="mail"></i>
-            <input type="email" id="reg-email" placeholder="name@business.com" required autocomplete="email" />
-          </div>
+        <div class="uf">
+          <input type="tel" id="reg-phone" placeholder=" " required autocomplete="tel" />
+          <label for="reg-phone">Phone number</label>
         </div>
 
-        <div class="form-group">
-          <label for="reg-password">Security Password</label>
-          <div class="input-icon-wrap">
-            <i data-lucide="lock"></i>
-            <input type="password" id="reg-password" placeholder="Min. 8 characters" required autocomplete="new-password" minlength="8" />
-          </div>
+        <div class="uf uf-select">
+          <select id="reg-country" required>
+            <option value="Kenya" selected>Kenya</option>
+            <option value="Tanzania">Tanzania</option>
+            <option value="Uganda">Uganda</option>
+            <option value="Rwanda">Rwanda</option>
+            <option value="Nigeria">Nigeria</option>
+            <option value="South Africa">South Africa</option>
+            <option value="United Kingdom">United Kingdom</option>
+            <option value="United States">United States</option>
+            <option value="Other">Other</option>
+          </select>
+          <label for="reg-country">Country</label>
         </div>
 
-        <button type="submit" class="btn btn-primary btn-block">
-          Register Store & Send OTP
-        </button>
+        <div class="uf">
+          <input type="email" id="reg-email" placeholder=" " required autocomplete="email" />
+          <label for="reg-email">Account email</label>
+        </div>
 
-        <p class="auth-switch">
-          Already registered? 
-          <a href="#" class="text-link" id="link-goto-login-1">Sign in</a>
-        </p>
+        <div class="uf">
+          <input type="password" id="reg-password" placeholder=" " required autocomplete="new-password" minlength="8" />
+          <label for="reg-password">Password (min. 8 characters)</label>
+          <button type="button" class="uf-eye" data-eye="reg-password" aria-label="Show password"><i data-lucide="eye-off"></i></button>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block auth-btn">Register Store & Send OTP</button>
+
+        <p class="auth-switch">Already registered? <a href="#" class="auth-link" id="link-goto-login-1">Sign in</a></p>
       </form>
 
       <!-- OTP Verification View (8 Digits) -->
@@ -169,42 +145,36 @@
           <i data-lucide="shield-check" class="text-teal"></i>
           <p>We've sent an 8-digit code to <strong id="otp-target-email"></strong></p>
         </div>
-        <div class="form-group">
-          <label for="otp-code">Enter 8-Digit OTP</label>
-          <input type="text" id="otp-code" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" 
-                 class="otp-input" placeholder="00000000" required />
+        <div class="uf">
+          <input type="text" id="otp-code" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" class="otp-input" placeholder=" " required />
+          <label for="otp-code">8-digit code</label>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Verify Code</button>
+        <button type="submit" class="btn btn-primary btn-block auth-btn">Verify Code</button>
         <button type="button" id="btn-cancel-otp" class="btn btn-outline btn-block mt-2">Back</button>
       </form>
 
       <!-- Forgot Password View -->
       <form id="form-forgot" class="auth-form hidden">
-        <div class="form-group">
-          <label for="forgot-email">Account Email</label>
-          <div class="input-icon-wrap">
-            <i data-lucide="mail"></i>
-            <input type="email" id="forgot-email" required placeholder="name@company.com" />
-          </div>
+        <div class="uf">
+          <input type="email" id="forgot-email" required placeholder=" " autocomplete="email" />
+          <label for="forgot-email">Account email</label>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Send Reset Code</button>
-        <p class="auth-switch"><a href="#" id="link-goto-login-2">Return to login</a></p>
+        <button type="submit" class="btn btn-primary btn-block auth-btn">Send Reset Code</button>
+        <p class="auth-switch"><a href="#" id="link-goto-login-2" class="auth-link">Return to login</a></p>
       </form>
 
       <!-- New Password Reset View (8 Digits OTP) -->
       <form id="form-reset-password" class="auth-form hidden">
-        <div class="form-group">
-          <label for="reset-otp">8-Digit Code</label>
-          <input type="text" id="reset-otp" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" class="otp-input" placeholder="00000000" required />
+        <div class="uf">
+          <input type="text" id="reset-otp" maxlength="8" pattern="[0-9]{8}" inputmode="numeric" class="otp-input" placeholder=" " required />
+          <label for="reset-otp">8-digit code</label>
         </div>
-        <div class="form-group">
-          <label for="reset-new-password">New Password</label>
-          <div class="input-icon-wrap">
-            <i data-lucide="lock"></i>
-            <input type="password" id="reset-new-password" required minlength="8" placeholder="New secure password" />
-          </div>
+        <div class="uf">
+          <input type="password" id="reset-new-password" required minlength="8" placeholder=" " autocomplete="new-password" />
+          <label for="reset-new-password">New password (min. 8 characters)</label>
+          <button type="button" class="uf-eye" data-eye="reset-new-password" aria-label="Show password"><i data-lucide="eye-off"></i></button>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">Set New Password</button>
+        <button type="submit" class="btn btn-primary btn-block auth-btn">Set New Password</button>
       </form>
 
       <!-- Support link (shown under every sign-in / register view) -->

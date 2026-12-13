@@ -2013,3 +2013,72 @@ input:focus, select:focus, textarea:focus {
 .sp-key i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; }
 @media (max-width: 1023.98px) { .sbp-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .sbp-top { padding: var(--space-4) var(--space-5); } .sbp-chart { padding: var(--space-4); } }
+
+/* ==========================================================================
+   Underline fields (.uf): sign-in / register screens and the employee form.
+   The label sits inside the line and floats up once the field has text.
+   ========================================================================== */
+.uf { position: relative; margin-bottom: 22px; }
+.uf > input, .uf > select {
+  width: 100%; padding: 22px 0 7px; font-size: 1rem; color: var(--text-main);
+  background: transparent; border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 0; box-shadow: none; outline: none;
+  transition: border-color var(--transition-fast);
+}
+.uf > input:focus, .uf > select:focus { border-color: var(--primary); box-shadow: 0 1px 0 var(--primary); }
+.uf > input[readonly] { color: var(--text-muted); }
+.uf > label {
+  position: absolute; left: 0; top: 21px; margin: 0; font-size: 1rem; font-weight: 400; color: var(--text-muted);
+  pointer-events: none; transition: top .14s ease, font-size .14s ease, color .14s ease; line-height: 1.2;
+}
+.uf > input:focus + label, .uf > input:not(:placeholder-shown) + label,
+.uf.uf-select > label { top: 2px; font-size: 0.75rem; }
+.uf > input:focus + label { color: var(--primary-text); }
+.uf .opt { color: var(--text-subtle); }
+.uf .req { color: var(--color-danger); }
+.uf-eye {
+  position: absolute; right: 0; bottom: 4px; width: 36px; height: 34px; display: flex; align-items: center; justify-content: center;
+  background: none; border: 0; cursor: pointer; color: var(--text-muted); border-radius: 6px;
+}
+.uf-eye:hover { color: var(--text-main); background: var(--bg-hover); }
+.uf-eye svg { width: 20px; height: 20px; }
+.uf:has(.uf-eye) > input { padding-right: 40px; }
+.uf-select .fs-enh .dash-field {
+  width: 100%; height: auto; padding: 22px 0 7px; font-size: 1rem; border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 0; background: transparent; box-shadow: none;
+}
+.uf-select .fs-enh .dash-field[aria-expanded="true"] { border-bottom-color: var(--primary); }
+
+/* sign-in card in the same look */
+.auth-card { max-width: 440px; padding: 36px 32px 24px; border-radius: 16px; }
+.auth-header { text-align: center; margin-bottom: 18px; }
+.auth-title { font-size: 1.6rem; font-weight: 700; color: var(--text-main); margin: 14px 0 6px; letter-spacing: -0.01em; }
+.auth-header p { font-size: 0.95rem; margin-bottom: 18px; }
+.auth-form .otp-notice { margin-bottom: 14px; }
+.auth-opts { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 0 22px; }
+.auth-check { display: inline-flex; align-items: center; gap: 10px; font-size: 0.95rem; color: var(--text-muted); cursor: pointer; margin: 0; }
+.auth-check input { width: 18px; height: 18px; padding: 0; accent-color: var(--primary); box-shadow: none; }
+.auth-link { color: var(--primary-text); font-weight: 600; font-size: 0.95rem; text-decoration: none; }
+.auth-link:hover { text-decoration: underline; }
+.auth-btn { height: 48px; border-radius: 10px; font-size: 1rem; font-weight: 600; }
+.auth-switch { font-size: 0.9rem; margin-top: 18px; }
+.auth-switch .auth-link { font-size: 0.9rem; }
+.auth-form .otp-input { padding: 22px 0 7px; text-align: left; font-size: 1.4rem; letter-spacing: 8px; }
+@media (max-width: 480px) { .auth-card { padding: 28px 22px 20px; } .auth-title { font-size: 1.45rem; } }
+
+/* employee form: underline fields with a leading icon */
+.form-page.ef .form-card { padding: 28px 40px 24px; }
+.form-page.ef .form-card h3 { font-size: 1.25rem; font-weight: 500; margin-bottom: 26px; }
+.ef-row { display: flex; gap: 14px; align-items: flex-start; }
+.ef-row.hidden { display: none !important; }
+.ef-ico { width: 20px; height: 20px; flex-shrink: 0; margin-top: 26px; color: var(--text-muted); }
+.ef-grow { flex: 1; min-width: 0; }
+.ef-row .form-group { margin-bottom: 22px; }
+.ef-cap { font-size: 0.75rem !important; font-weight: 400 !important; color: var(--text-muted) !important; margin-bottom: 2px !important; }
+.ef .select-search-btn { height: 36px; padding: 0; border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 0; background: transparent; font-size: 1rem; box-shadow: none; }
+.ef .select-search.open .select-search-btn, .ef .select-search-btn:focus-visible { border-color: var(--primary); box-shadow: 0 1px 0 var(--primary); }
+.ef .pin-boxes { gap: 14px; margin-top: 6px; }
+.form-page.ef .pin-boxes input.pin-box { width: 36px; height: 40px; border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 0; background: transparent; font-size: 1.15rem; box-shadow: none; }
+.form-page.ef .pin-boxes input.pin-box:focus { border-color: var(--primary); box-shadow: 0 1px 0 var(--primary); }
+.ef .ef-hint { margin: -14px 0 18px; }
+.ef .form-group > input[type="number"] { border: 0; border-bottom: 1px solid var(--border-strong); border-radius: 0; padding-left: 0; box-shadow: none; }
+.ef .btn-primary:disabled { background: var(--bg-hover); color: var(--text-subtle); border-color: transparent; box-shadow: none; cursor: not-allowed; }
+@media (max-width: 640px) { .form-page.ef .form-card { padding: 22px 18px; } }

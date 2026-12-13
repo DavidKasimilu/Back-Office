@@ -494,61 +494,86 @@ async function mountForm(container, editId) {
   const st = { roleId: currentRole?.id || '' };
   const roleById = (id) => roles.find((r) => r.id === id) || null;
 
+  // creating: any manager can type a password; editing: only an administrator, for someone else (own password: profile page)
+  const showPwField = !isEdit || (actorIsAdmin && !isSelf);
+
   // A manager adds people to his own shop only
   const shopsLocked = isSelf || !actorIsAdmin;
 
   container.innerHTML = `
-    <form id="employee-form" class="form-page" novalidate>
+    <form id="employee-form" class="form-page ef" novalidate>
       <div class="form-card">
         <h3>${isEdit ? 'Edit employee' : 'Create employee'}</h3>
 
-        <div class="form-group">
-          <label>Name <span class="req">*</span></label>
-          <input type="text" id="emp-name" maxlength="120" value="${esc(member?.full_name || '')}" placeholder="e.g. Jane Wanjiku" autocomplete="off" />
+        <div class="uf">
+          <input type="text" id="emp-name" maxlength="120" value="${esc(member?.full_name || '')}" placeholder=" " autocomplete="off" />
+          <label for="emp-name">Name <span class="req">*</span></label>
         </div>
 
-        <div class="form-group">
-          <label>User role <span class="req">*</span></label>
-          <div class="select-search" id="role-picker">
-            <button type="button" class="select-search-btn" id="role-btn" ${isSelf ? 'disabled' : ''}>
-              <i data-lucide="users-round"></i>
-              <span class="label" id="role-label"></span>
-              <i data-lucide="chevron-down"></i>
-            </button>
-            <div class="select-search-panel hidden" id="role-panel">
-              <input type="text" class="select-search-input" id="role-search" placeholder="Search" autocomplete="off" />
-              <div class="select-search-list" id="role-list"></div>
+        <div class="ef-row">
+          <i data-lucide="users-round" class="ef-ico"></i>
+          <div class="form-group ef-grow">
+            <label class="ef-cap">User role <span class="req">*</span></label>
+            <div class="select-search" id="role-picker">
+              <button type="button" class="select-search-btn" id="role-btn" ${isSelf ? 'disabled' : ''}>
+                <span class="label" id="role-label"></span>
+                <i data-lucide="chevron-down"></i>
+              </button>
+              <div class="select-search-panel hidden" id="role-panel">
+                <input type="text" class="select-search-input" id="role-search" placeholder="Search" autocomplete="off" />
+                <div class="select-search-list" id="role-list"></div>
+              </div>
+            </div>
+            ${isSelf ? '<p class="hint">You cannot change your own role.</p>' : ''}
+          </div>
+        </div>
+
+        <div class="ef-row hidden" id="pin-block">
+          <i data-lucide="lock" class="ef-ico"></i>
+          <div class="form-group ef-grow">
+            <label class="ef-cap">POS login PIN <span class="req">*</span></label>
+            ${pinBoxesHtml('emp-pin')}
+            <div class="mt-2">
+              <button type="button" class="btn btn-outline btn-sm" id="btn-suggest-pin"><i data-lucide="wand-sparkles"></i> Suggest a PIN</button>
+            </div>
+            <p class="hint" id="pin-hint"></p>
+          </div>
+        </div>
+
+        <div class="ef-row">
+          <i data-lucide="mail" class="ef-ico"></i>
+          <div class="ef-grow">
+            <div class="uf">
+              <input type="email" id="emp-email" value="${esc(isPlaceholderEmail(member?.email) ? '' : member?.email || '')}" placeholder=" " autocomplete="off" ${canEditEmail ? '' : 'readonly'} />
+              <label for="emp-email">Email <span class="req hidden" id="email-req">*</span><span class="opt" id="email-opt"> (optional)</span></label>
+            </div>
+            <p class="hint ef-hint" id="email-hint">${isEdit ? (canEditEmail ? 'Changing this changes the email they sign in to the back office with. Tell them the new address.' : isSelf ? 'You cannot change your own sign-in email here.' : 'Only an administrator can change the sign-in email.') : ''}</p>
+          </div>
+        </div>
+
+        <div class="ef-row">
+          <i data-lucide="phone" class="ef-ico"></i>
+          <div class="ef-grow">
+            <div class="uf">
+              <input type="tel" id="emp-phone" value="${esc(member?.phone || '')}" placeholder=" " autocomplete="off" />
+              <label for="emp-phone">Phone <span class="req hidden" id="phone-req">*</span><span class="opt" id="phone-opt"> (optional)</span></label>
             </div>
           </div>
-          ${isSelf ? '<p class="hint">You cannot change your own role.</p>' : ''}
         </div>
 
-        <div class="form-group hidden" id="pin-block">
-          <label>POS login PIN <span class="req">*</span></label>
-          ${pinBoxesHtml('emp-pin')}
-          <div class="mt-2">
-            <button type="button" class="btn btn-outline btn-sm" id="btn-suggest-pin"><i data-lucide="wand-sparkles"></i> Suggest a PIN</button>
+        ${showPwField ? `
+        <div class="ef-row hidden" id="pw-block">
+          <i data-lucide="key-round" class="ef-ico"></i>
+          <div class="ef-grow">
+            <div class="uf">
+              <input type="text" id="emp-password" minlength="8" maxlength="72" autocomplete="new-password" placeholder=" " spellcheck="false" autocapitalize="off" />
+              <label for="emp-password">Back office password${isEdit ? '' : ' (optional)'}</label>
+              <button type="button" class="uf-eye" id="btn-pw-eye" aria-label="Hide password"><i data-lucide="eye"></i></button>
+            </div>
+            <p class="hint ef-hint" id="pw-hint">${isEdit ? 'Shows the password an administrator last set. Type a new one (at least 8 characters) and save to change it.' : 'Leave empty to generate a temporary password. At least 8 characters.'}</p>
+            ${isEdit ? '<div class="mt-2"><button type="button" class="btn btn-outline btn-sm" id="btn-reset-pw"><i data-lucide="refresh-cw"></i> Generate a new password</button></div>' : ''}
           </div>
-          <p class="hint" id="pin-hint"></p>
-        </div>
-
-        <div class="form-group">
-          <label>Email <span class="req hidden" id="email-req">*</span><span class="opt" id="email-opt"> (optional)</span></label>
-          <input type="email" id="emp-email" value="${esc(isPlaceholderEmail(member?.email) ? '' : member?.email || '')}" placeholder="name@store.com" autocomplete="off" ${canEditEmail ? '' : 'readonly style="background:var(--bg-canvas);"'} />
-          <p class="hint" id="email-hint">${isEdit ? (canEditEmail ? 'Changing this changes the email they sign in to the back office with. Tell them the new address.' : isSelf ? 'You cannot change your own sign-in email here.' : 'Only an administrator can change the sign-in email.') : ''}</p>
-        </div>
-
-        <div class="form-group">
-          <label>Phone <span class="req hidden" id="phone-req">*</span><span class="opt" id="phone-opt"> (optional)</span></label>
-          <input type="tel" id="emp-phone" value="${esc(member?.phone || '')}" placeholder="+254 7..." autocomplete="off" />
-        </div>
-
-        ${isEdit ? '' : `
-        <div class="form-group hidden" id="pw-block">
-          <label>Back office password (optional)</label>
-          <input type="password" id="emp-password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Leave empty to generate a temporary password" />
-          <p class="hint">This role can open the back office with email and password. At least 8 characters.</p>
-        </div>`}
+        </div>` : ''}
       </div>
 
       <div class="form-card">
@@ -569,29 +594,11 @@ async function mountForm(container, editId) {
         </div>` : ''}
       </div>
 
-      ${isEdit && !isSelf && actorIsAdmin ? `
-      <div class="form-card" id="cred-card">
-        <h3>Sign-in details</h3>
-        <div class="cred-row">
-          <div class="cred-label"><strong>POS PIN</strong><span id="cred-pin-note"></span></div>
-          <div class="cred-value-wrap"><code class="cred-value" id="cred-pin-val">••••</code>
-            <button type="button" class="toolbar-icon-btn hidden" id="cred-pin-copy" title="Copy PIN"><i data-lucide="copy"></i></button></div>
-        </div>
-        <div class="cred-row">
-          <div class="cred-label"><strong>Back office password</strong><span id="cred-password-note"></span></div>
-          <div class="cred-value-wrap"><code class="cred-value" id="cred-password-val">••••••••••••</code>
-            <button type="button" class="toolbar-icon-btn hidden" id="cred-password-copy" title="Copy password"><i data-lucide="copy"></i></button></div>
-        </div>
-        <div class="mt-2"><button type="button" class="btn btn-outline btn-sm" id="btn-cred-toggle"><i data-lucide="eye"></i> <span>Show</span></button></div>
-        <p class="hint">Shows what an administrator last set. If the employee changed their own PIN or password afterwards, this copy is out of date: enter a new PIN above or reset the password to refresh it. Each time you view these details it is recorded in the access log.</p>
-      </div>` : ''}
-
       <div class="form-card">
         <div class="form-footer">
           ${isEdit && !isSelf ? `
           <div class="footer-left">
             <button type="button" class="btn btn-outline text-danger" id="btn-delete">Delete</button>
-            <button type="button" class="btn btn-outline" id="btn-reset-pw">Reset password</button>
           </div>` : ''}
           <button type="button" class="btn btn-outline" id="btn-cancel">Cancel</button>
           <button type="submit" class="btn btn-primary" id="btn-save">${isEdit ? 'Save' : 'Create'}</button>
@@ -628,6 +635,7 @@ async function mountForm(container, editId) {
     }
     pin.setValue(data);
     pinTouched = false;
+    if (typeof refreshSave === 'function') refreshSave();
   }
   $('#btn-suggest-pin').onclick = () => suggestPin();
 
@@ -729,7 +737,7 @@ async function mountForm(container, editId) {
         hasPin === false
           ? 'This employee has no PIN yet. Enter one (or suggest one) so they can sign in to the POS.'
           : hasPin === true
-            ? 'A PIN is set. Leave empty to keep it, or enter 4 new digits to change it.'
+            ? 'The current PIN is shown. Change the digits to set a new one.'
             : 'Enter 4 new digits to change the PIN, or leave empty to keep it.';
     } else {
       hint.textContent = 'Suggested so that nobody on the same POS shares a PIN. You can type a different one.';
@@ -740,87 +748,63 @@ async function mountForm(container, editId) {
       shopPicker.setValue({ all: true, ids: [] }, true);
     }
     if (!isEdit && wantsPin && !pinTouched && pin.value === '') suggestPin();
+    if (typeof refreshSave === 'function') refreshSave();
   }
+
+  // Create stays greyed out until the required fields are filled in
+  const saveBtnEl = $('#btn-save');
+  function refreshSave() {
+    if (isEdit) return;
+    const role = roleById(st.roleId);
+    const email = $('#emp-email').value.trim();
+    const ok = !!$('#emp-name').value.trim() && !!role
+      && (!role.pos_access || pin.value.length === 4)
+      && (!(role.base_role === 'admin' || role.backoffice_access) || EMAIL_RE.test(email))
+      && (role.base_role !== 'admin' || !!$('#emp-phone').value.trim());
+    saveBtnEl.disabled = !ok;
+  }
+  $('#employee-form').addEventListener('input', refreshSave);
 
   updateRoleLabel();
   applyRole();
+  refreshSave();
 
   // ---- cancel / delete / reset --------------------------------------------
   $('#btn-cancel').onclick = () => { window.location.hash = '#employees'; };
   const delBtn = $('#btn-delete');
   if (delBtn) delBtn.onclick = () => confirmDeleteEmployee(member, () => { window.location.hash = '#employees'; });
 
-  // ---- admin: view the stored PIN / password ---------------------------------
-  const cred = { shown: false, data: null, timer: null };
-  const credToggle = $('#btn-cred-toggle');
-  const paintCreds = () => {
-    ['pin', 'password'].forEach((k) => {
-      const valEl = $(`#cred-${k}-val`);
-      const noteEl = $(`#cred-${k}-note`);
-      const copyEl = $(`#cred-${k}-copy`);
-      const hideDots = k === 'pin' ? '••••' : '••••••••••••';
-      if (!cred.shown) {
-        valEl.textContent = hideDots;
-        noteEl.textContent = '';
-        copyEl.classList.add('hidden');
-        return;
-      }
-      const v = cred.data?.[k];
-      const at = cred.data?.[`${k}_updated_at`];
-      if (v) {
-        valEl.textContent = v;
-        noteEl.textContent = at ? `Set ${new Date(at).toLocaleDateString()}` : '';
-        copyEl.classList.remove('hidden');
-      } else {
-        valEl.textContent = 'Not stored';
-        noteEl.textContent = k === 'pin' ? 'Enter a new PIN above and save to keep a viewable copy.' : 'Reset the password to create a viewable one.';
-        copyEl.classList.add('hidden');
-      }
-    });
-    if (credToggle) {
-      credToggle.querySelector('span').textContent = cred.shown ? 'Hide' : 'Show';
-      credToggle.querySelector('i')?.setAttribute('data-lucide', cred.shown ? 'eye-off' : 'eye');
-      if (window.lucide) window.lucide.createIcons({ root: credToggle });
-    }
-  };
-  const hideCreds = () => {
-    clearTimeout(cred.timer);
-    cred.shown = false;
-    cred.data = null;
-    if (credToggle) paintCreds();
-  };
-  if (credToggle) {
-    credToggle.onclick = async () => {
-      if (cred.shown) return hideCreds();
-      credToggle.disabled = true;
-      const res = await callVault({ action: 'reveal', id: member.id });
-      credToggle.disabled = false;
-      if (res.error) return Toast.error(res.error);
-      cred.data = res.data;
-      cred.shown = true;
-      paintCreds();
-      clearTimeout(cred.timer);
-      cred.timer = setTimeout(hideCreds, 30000); // hides itself after 30 seconds
+  // ---- admin: the saved PIN and password appear in their fields ------------------------------
+  // (each view is recorded in the access log by the staff-vault function)
+  const pwInput = $('#emp-password');
+  const orig = { pin: '', password: '' };
+  const canReveal = isEdit && !isSelf && actorIsAdmin;
+  const eye = $('#btn-pw-eye');
+  if (eye) {
+    eye.onclick = () => {
+      const hide = pwInput.type === 'text';
+      pwInput.type = hide ? 'password' : 'text';
+      eye.setAttribute('aria-label', hide ? 'Show password' : 'Hide password');
+      eye.innerHTML = `<i data-lucide="${hide ? 'eye-off' : 'eye'}"></i>`;
+      if (window.lucide) window.lucide.createIcons({ root: eye });
     };
-    ['pin', 'password'].forEach((k) => {
-      $(`#cred-${k}-copy`).onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(cred.data?.[k] || '');
-          Toast.success('Copied to clipboard.');
-        } catch (e) {
-          Toast.error('Could not copy. Select the text and copy it manually.');
-        }
-      };
+  }
+  if (canReveal) {
+    callVault({ action: 'reveal', id: member.id }).then((res) => {
+      if (res.error) { Toast.info(res.error); return; }
+      const d = res.data || {};
+      if (d.pin && /^\d{4}$/.test(d.pin)) { orig.pin = d.pin; pin.setValue(d.pin); }
+      if (d.password) { orig.password = d.password; if (pwInput) pwInput.value = d.password; }
+      else if (pwInput) $('#pw-hint').textContent = 'No viewable password is stored for this employee. Type a new one (at least 8 characters) and save, or generate one.';
+      if (!d.pin && hasPin) $('#pin-hint').textContent = 'A PIN is set but no viewable copy is stored. Enter 4 new digits to change it.';
     });
   }
 
   const resetBtn = $('#btn-reset-pw');
   if (resetBtn) {
     resetBtn.onclick = () => resetEmployeePassword(member, (pw) => {
-      if (cred.shown) {
-        cred.data = { ...(cred.data || {}), password: pw, password_updated_at: new Date().toISOString() };
-        paintCreds();
-      }
+      orig.password = pw;
+      if (pwInput) pwInput.value = pw;
     });
   }
 
@@ -835,7 +819,7 @@ async function mountForm(container, editId) {
     const phone = $('#emp-phone').value.trim();
     const commission = parseFloat($('#emp-commission').value) || 0;
     const pinValue = pin ? pin.value : '';
-    const password = isEdit ? '' : ($('#emp-password')?.value || '');
+    const password = $('#emp-password')?.value || '';
     const sel = shopPicker.getValue();
 
     const problem = (msg, field) => {
@@ -863,7 +847,7 @@ async function mountForm(container, editId) {
         pin?.setInvalid(true);
         return problem('The PIN must be exactly 4 digits.');
       }
-      if (pinValue && isWeakPin(pinValue)) {
+      if (pinValue && pinValue !== orig.pin && isWeakPin(pinValue)) {
         pin?.setInvalid(true);
         return problem(PIN_HELP);
       }
@@ -871,7 +855,8 @@ async function mountForm(container, editId) {
     pin?.setInvalid(false);
 
     if (!isAdminRole && !sel.all && sel.ids.length === 0) return problem('Choose at least one shop for this employee.');
-    if (password && (password.length < 8 || password.length > 72)) return problem('The password must be 8 to 72 characters.', $('#emp-password'));
+    const pwChanged = isEdit && showPwField && !!password && password !== orig.password;
+    if ((isEdit ? pwChanged : !!password) && (password.length < 8 || password.length > 72)) return problem('The password must be at least 8 characters (72 at most).', $('#emp-password'));
 
     let emailChanged = false;
     if (isEdit && canEditEmail && email !== origEmail) {
@@ -901,7 +886,7 @@ async function mountForm(container, editId) {
           id: member.id,
           full_name: fullName,
           phone: phone || null,
-          pos_pin: role.pos_access && pinValue ? pinValue : null,
+          pos_pin: role.pos_access && pinValue && pinValue !== orig.pin ? pinValue : null,
         };
         if (!isSelf) {
           Object.assign(body, roleFields, shopFields, {
@@ -919,6 +904,23 @@ async function mountForm(container, editId) {
         if (body.pos_pin && !isSelf) {
           const kept = await callVault({ action: 'store_secret', id: member.id, kind: 'pin', value: body.pos_pin });
           if (kept.error) Toast.info('The PIN was saved, but a viewable copy could not be kept: ' + kept.error);
+        }
+        if (pwChanged) {
+          const r = await callVault({ action: 'reset_password', id: member.id, password });
+          if (r.error) {
+            Toast.error('The employee was saved, but the password was not changed: ' + r.error);
+            return;
+          }
+          const gen = r.data?.temp_password;
+          if (gen && gen !== password) {
+            // the sign-in service made its own password instead of using the typed one
+            showCredentialsModal('New temporary password', fullName, member.email, gen);
+            Toast.info('The sign-in service generated a password instead of using yours. Update the staff-vault function to accept "password".');
+          } else {
+            const kept = await callVault({ action: 'store_secret', id: member.id, kind: 'password', value: password });
+            if (kept.error) Toast.info('The password was changed, but a viewable copy could not be kept: ' + kept.error);
+            Toast.success('Password changed.');
+          }
         }
         window.location.hash = '#employees';
       } else {
@@ -959,6 +961,7 @@ async function mountForm(container, editId) {
       }
     } finally {
       saveBtn.disabled = false;
+      refreshSave();
     }
   };
 
