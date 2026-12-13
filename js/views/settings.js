@@ -227,7 +227,7 @@ export async function mount(container, _tab, queryParams = null) {
       case 'manage-currency': await renderCurrencyPane(pane); break;
       case 'order-types': await renderOrderTypesPane(pane); break;
       case 'service-areas': await renderServiceAreasPane(pane); break;
-      case 'design-receipt': await renderReceiptDesignerPane(pane); break;
+      case 'design-receipt': paneCleanup = await renderReceiptDesignerPane(pane, c); break;
       case 'qr-receipt': await renderQrReceiptPane(pane, settingsRow); break;
       case 'software-setup': await renderSoftwareSetupPane(pane, settingsRow); break;
       case 'email-notifications': await renderEmailNotificationsPane(pane, settingsRow); break;

@@ -132,7 +132,7 @@ export function renderRestaurantSetup(target, ctx) {
 
 export function renderBusinessSettings(target, ctx) {
   renderRows(target, ctx, 'Business settings', [
-    { type: 'action', icon: 'receipt', title: 'Design receipt', desc: 'Logo, header and footer printed on receipts.',
+    { type: 'action', icon: 'receipt', title: 'Design receipt', desc: 'Logos, header and footer, items, totals and e-receipt format for printed receipts and receipt emails.',
       button: { label: 'Set up', section: 'design-receipt' } },
     { type: 'action', icon: 'qr-code', title: 'Print QR code in receipt', desc: 'Add a QR code to printed receipts.',
       button: { label: 'Set up', section: 'qr-receipt' } },
