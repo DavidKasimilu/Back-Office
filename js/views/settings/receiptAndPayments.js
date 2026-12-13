@@ -10,7 +10,11 @@ import { scoped } from '../../tenant.js';
 // =========================================================================
 // 1. DESIGN RECEIPT (With Live Thermal Slip Preview)
 // =========================================================================
+import { renderReceiptDesign } from './receiptDesign.js';
 export async function renderReceiptDesignerPane(target) {
+  return renderReceiptDesign(target);
+}
+async function legacyReceiptDesignerPane(target) {
   let { data: template } = await supabase
     .from('receipt_templates')
     .select('*')
