@@ -2114,3 +2114,9 @@ input:focus, select:focus, textarea:focus {
 @media (max-width: 640px) { .mod-avail { width: 84px; } .mod-table th, .mod-table td { padding-left: 8px; padding-right: 8px; } }
 .mod-page .mod-table { min-width: 0 !important; }
 @media (max-width: 640px) { .mod-table th { font-size: 0.7rem; letter-spacing: 0; } .mod-table .btn-icon { padding: 4px; } }
+
+/* icon-only button (employee delete) */
+.btn-icon-only { width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.btn-icon-only svg { width: 18px; height: 18px; }
+.bin-left { font-size: 0.8rem; color: var(--text-muted); }
+.bin-left.soon { color: var(--color-danger); font-weight: 600; }

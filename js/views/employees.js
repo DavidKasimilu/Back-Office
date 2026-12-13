@@ -152,10 +152,10 @@ function confirmDeleteEmployee(member, onDone) {
     content: `
       <form id="form-employee-delete">
         <p style="font-size:0.875rem; color:var(--text-main); margin-bottom:12px;">
-          Are you sure you want to remove <strong>${esc(member.full_name || member.email)}</strong> from your team?
+          Delete <strong>${esc(member.full_name || member.email)}</strong>?
         </p>
         <p style="font-size:0.8rem; color:var(--text-muted); background:var(--color-danger-bg); border:1px solid var(--color-danger-border); padding:10px 12px; border-radius:6px; margin-bottom:18px;">
-          This revokes their POS and back office access immediately. Past sales recorded under this employee stay intact for audit accuracy.
+          Their POS and back office access stops immediately. They move to <strong>Deleted items</strong> for 30 days, where you can restore them. After that they are removed for good. Past sales stay intact.
         </p>
         <div style="display:flex; gap:10px; justify-content:flex-end;">
           <button type="button" class="btn btn-outline" id="btn-cancel-emp-del">Cancel</button>
@@ -171,11 +171,7 @@ function confirmDeleteEmployee(member, onDone) {
         Toast.error(data?.error || error.message || 'Could not remove this employee.');
         return;
       }
-      if (data?.mode === 'deactivated') {
-        Toast.info('This employee has sales history, so the account was deactivated and sign-in disabled.');
-      } else {
-        Toast.success(`Employee "${member.full_name || member.email}" deleted.`);
-      }
+      Toast.success(`"${member.full_name || member.email}" moved to Deleted items. You can restore them for 30 days.`);
       if (onDone) onDone();
     },
   });
@@ -300,7 +296,7 @@ async function mountList(container) {
       footerEl.innerHTML = '';
       return;
     }
-    rows = staffRes.data || [];
+    rows = (staffRes.data || []).filter((m) => !m.deleted_at);      // binned employees live under Deleted items
     roles = rolesRes.roles;
     pinSet = pinRes.error ? null : new Set(pinRes.data || []);
     render();
@@ -598,7 +594,7 @@ async function mountForm(container, editId) {
         <div class="form-footer">
           ${isEdit && !isSelf ? `
           <div class="footer-left">
-            <button type="button" class="btn btn-outline text-danger" id="btn-delete">Delete</button>
+            <button type="button" class="btn btn-outline text-danger btn-icon-only" id="btn-delete" title="Delete employee" aria-label="Delete employee"><i data-lucide="trash-2"></i></button>
           </div>` : ''}
           <button type="button" class="btn btn-outline" id="btn-cancel">Cancel</button>
           <button type="submit" class="btn btn-primary" id="btn-save">${isEdit ? 'Save' : 'Create'}</button>
