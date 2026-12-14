@@ -7,7 +7,7 @@ import { Toast } from '../components/Toast.js';
 import { confirmDialog } from '../components/Confirm.js';
 import { hasRight, isAdmin } from '../components/permissions.js';
 import { fetchAccessRoles } from '../components/rights.js';
-import { pinBoxesHtml, bindPinBoxes, isWeakPin, PIN_HELP, ensureOwnPin } from '../components/PinInput.js';
+import { pinBoxesHtml, bindPinBoxes, isInvalidPin, PIN_HELP, ensureOwnPin } from '../components/PinInput.js';
 import { shopSelectHtml, bindShopSelect } from '../components/ShopSelect.js';
 
 // ---------------------------------------------------------------------------
@@ -843,7 +843,7 @@ async function mountForm(container, editId) {
         pin?.setInvalid(true);
         return problem('The PIN must be exactly 4 digits.');
       }
-      if (pinValue && pinValue !== orig.pin && isWeakPin(pinValue)) {
+      if (pinValue && pinValue !== orig.pin && isInvalidPin(pinValue)) {
         pin?.setInvalid(true);
         return problem(PIN_HELP);
       }
@@ -916,7 +916,6 @@ async function mountForm(container, editId) {
             const kept = await callVault({ action: 'store_secret', id: member.id, kind: 'password', value: password });
             if (kept.error) Toast.info('The password was changed, but a viewable copy could not be kept: ' + kept.error);
             Toast.success('Password changed.');
-            setTimeout(() => showCredentialsModal('Sign-in details updated', fullName, member.email, password, body.pos_pin || ''), 250);
           }
         }
         window.location.hash = '#employees';
@@ -951,12 +950,6 @@ async function mountForm(container, editId) {
           if (results.some((r) => r.error)) Toast.info('The employee was added, but a viewable copy of the sign-in details could not be kept.');
         }
         window.location.hash = '#employees';
-        // show what was set (the typed password, or the generated one)
-        const shownPw = password || data.temp_password || '';
-        const wantsModal = (shownPw && (role.backoffice_access || isAdminRole)) || (role.pos_access && pinValue);
-        if (wantsModal) {
-          setTimeout(() => showCredentialsModal('Employee created', fullName, email || 'No email (signs in with PIN)', role.backoffice_access || isAdminRole ? shownPw : '', role.pos_access ? pinValue : ''), 250);
-        }
       }
     } finally {
       saveBtn.disabled = false;
@@ -973,7 +966,6 @@ async function mountForm(container, editId) {
 
   return () => {
     document.removeEventListener('click', outsideClick);
-    clearTimeout(cred.timer);
     shopPicker.destroy();
   };
 }

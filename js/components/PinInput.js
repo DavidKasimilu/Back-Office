@@ -1,17 +1,12 @@
 import { supabase } from '../supabaseClient.js';
 import { Toast } from './Toast.js';
 
-// Same rule as public.is_weak_pin() in the database (which is the final authority)
-const WEAK_PINS = ['0123', '1234', '2345', '3456', '4567', '5678', '6789', '3210', '4321', '5432', '6543', '7654', '8765', '9876',
-  '1212', '2121', '1122', '2211', '0101', '1010', '2580', '0852', '1357', '2468', '1004', '2000', '2001', '6969', '4200', '1313', '1999'];
-
-export function isWeakPin(pin) {
-  if (!/^\d{4}$/.test(pin)) return true;
-  if (/^(\d)\1{3}$/.test(pin)) return true;
-  return WEAK_PINS.includes(pin);
+// Any 4 digits are a valid PIN (0000, 1111, 1234 ... are all allowed). The database is the final authority.
+export function isInvalidPin(pin) {
+  return !/^\d{4}$/.test(String(pin ?? ''));
 }
 
-export const PIN_HELP = 'The PIN must be 4 digits. Easy patterns are refused (1234, 0000, 1111, 2580, ...).';
+export const PIN_HELP = 'The PIN must be exactly 4 digits.';
 
 // Four single-digit boxes. masked=true shows dots instead of digits.
 export function pinBoxesHtml(name, { masked = false } = {}) {
@@ -120,7 +115,7 @@ export function pinSetupDialog({ title = 'Create your POS PIN', intro } = {}) {
     overlay.querySelector('#own-pin-form').onsubmit = async (e) => {
       e.preventDefault();
       showError('');
-      if (isWeakPin(pin.value)) return showError(PIN_HELP);
+      if (isInvalidPin(pin.value)) return showError(PIN_HELP);
       if (pin.value !== confirm.value) return showError('The two PINs do not match.');
 
       saveBtn.disabled = true;

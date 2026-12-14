@@ -54,7 +54,7 @@ export function mountTimeFilter(host, { onChange } = {}) {
     menu.querySelector(`[data-time="${which}"]`)?.focus();
     fire();
   });
-  const onDoc = (e) => { if (open && !host.contains(e.target)) setOpen(false); };
+  const onDoc = (e) => { if (open && !e.composedPath().includes(host)) setOpen(false); };   // composedPath: the menu re-renders on a pick
   const onKey = (e) => { if (open && e.key === 'Escape') { setOpen(false); btn.focus(); } };
   document.addEventListener('click', onDoc);
   document.addEventListener('keydown', onKey);

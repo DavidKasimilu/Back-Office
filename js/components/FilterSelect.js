@@ -15,7 +15,7 @@
 // matches the date and time dropdowns next to it.
 import { esc } from './format.js';
 
-export function mountFilterSelect(host, { options = [], value, icon = '', search = '', align = 'left', label = '', onChange } = {}) {
+export function mountFilterSelect(host, { options = [], value, icon = '', search = '', searchMin = 0, align = 'left', label = '', onChange } = {}) {
   let opts = options;
   let current = value ?? opts[0]?.value;
   let open = false;
@@ -45,7 +45,9 @@ export function mountFilterSelect(host, { options = [], value, icon = '', search
           ${esc(o.label)}${o.sub ? `<span class="fs-sub">(${esc(o.sub)})</span>` : ''}</button>`).join('')
       : '<div class="fs-none">No matches</div>';
   }
-  function paint() { text.textContent = labelOf(current); paintList(); }
+  // the search box only shows once the list is long enough to need it (searchMin = 0: always)
+  const syncSearch = () => { if (input) input.hidden = opts.length <= searchMin; };
+  function paint() { text.textContent = labelOf(current); syncSearch(); paintList(); }
 
   // The menu is fixed-positioned against the button, so a card or table with overflow:hidden can never
   // clip it, and it opens upward when there is no room below (e.g. the per-page picker under a table).
@@ -72,7 +74,7 @@ export function mountFilterSelect(host, { options = [], value, icon = '', search
       place();
       window.addEventListener('scroll', onMove, true);
       window.addEventListener('resize', onMove);
-      if (input) { input.value = ''; paintList(); if (window.matchMedia('(pointer: fine)').matches) input.focus(); }  // no keyboard pop-up on phones
+      if (input) { input.value = ''; paintList(); if (!input.hidden && window.matchMedia('(pointer: fine)').matches) input.focus(); }  // no keyboard pop-up on phones
       list.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
     } else {
       window.removeEventListener('scroll', onMove, true);
@@ -104,7 +106,7 @@ export function mountFilterSelect(host, { options = [], value, icon = '', search
     const i = items.indexOf(document.activeElement);
     if (i < 0) return;
     e.preventDefault();
-    if (e.key === 'ArrowUp' && i === 0 && input) input.focus();
+    if (e.key === 'ArrowUp' && i === 0 && input && !input.hidden) input.focus();
     else items[Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))]?.focus();
   });
   function cleanup() {
@@ -125,6 +127,8 @@ export function mountFilterSelect(host, { options = [], value, icon = '', search
   return {
     setValue(v) { current = v; paint(); },
     setOptions(next) { opts = next; if (!opts.some((o) => o.value === current)) current = opts[0]?.value; paint(); },
+    setDisabled(on) { btn.disabled = !!on; if (on && open) setOpen(false); },
+    focus() { btn.focus(); },
     destroy: cleanup,
   };
 }
@@ -141,18 +145,32 @@ export function enhanceSelect(sel, { search } = {}) {
   sel.classList.add('fs-native');
   sel.tabIndex = -1;
   sel.setAttribute('aria-hidden', 'true');
-  sel.after(host);
+  if (sel.required) {
+    // A required select must stay "visible" to the browser or the form can never be submitted ("not focusable").
+    // It is hidden by sight only, inside a wrapper so the browser's message appears next to the dropdown.
+    const wrap = document.createElement('div');
+    wrap.className = 'fs-wrap';
+    sel.before(wrap);
+    wrap.append(sel);
+    sel.classList.add('fs-native--req');
+    wrap.after(host);
+  } else {
+    sel.after(host);
+  }
 
   const label = sel.getAttribute('aria-label')
     || sel.closest('.form-group, .filter-field, label')?.querySelector('label, .field-label')?.textContent?.trim() || '';
   const opts = read();
-  const wantSearch = search ?? (opts.length > 10 ? `Search ${label.toLowerCase() || 'options'}` : '');
   const fs = mountFilterSelect(host, {
-    options: opts, value: sel.value, label, search: wantSearch,
+    options: opts, value: sel.value, label,
+    search: search ?? `Search ${label.toLowerCase().replace(/\s*\*$/, '') || 'options'}`,
+    searchMin: search === undefined ? 10 : 0,    // by default only long lists get a search box
     onChange: (v) => { valueProp.set.call(sel, v); sel.dispatchEvent(new Event('change', { bubbles: true })); },
   });
-  const sync = () => { fs.setOptions(read()); fs.setValue(valueProp.get.call(sel)); };
-  new MutationObserver(sync).observe(sel, { childList: true, subtree: true });
+  const sync = () => { fs.setOptions(read()); fs.setValue(valueProp.get.call(sel)); fs.setDisabled(sel.disabled); };
+  new MutationObserver(sync).observe(sel, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
+  fs.setDisabled(sel.disabled);
+  sel.addEventListener('invalid', () => fs.focus());   // required and empty: point at the visible dropdown
   // code that sets sel.value = ... or sel.selectedIndex = ... repaints the dropdown too
   Object.defineProperty(sel, 'value', { get() { return valueProp.get.call(this); }, set(v) { valueProp.set.call(this, v); fs.setValue(valueProp.get.call(this)); } });
   Object.defineProperty(sel, 'selectedIndex', { get() { return indexProp.get.call(this); }, set(i) { indexProp.set.call(this, i); fs.setValue(valueProp.get.call(this)); } });
@@ -163,4 +181,21 @@ export function enhanceSelect(sel, { search } = {}) {
 // enhance every native select inside a root that is not already enhanced (optionally only those matching a selector)
 export function enhanceSelects(root, selector = 'select') {
   root.querySelectorAll(selector).forEach((s) => enhanceSelect(s));
+}
+
+// Every native <select> on the platform becomes the shared dropdown, including ones a page builds later
+// (dialogs, forms, table rows). Opt out of one select with data-native, or use multiple / size > 1.
+const wanted = (s) => s instanceof HTMLSelectElement && s.isConnected && !s._fs
+  && !s.multiple && !(s.size > 1) && !s.hasAttribute('data-native') && !s.closest('.fs-enh');
+let autoOn = false;
+export function autoEnhanceSelects(root = document.body) {
+  if (autoOn || !root) return;
+  autoOn = true;
+  const scan = (node) => {
+    if (node.nodeType !== 1) return;
+    if (node.matches('select') && wanted(node)) enhanceSelect(node);
+    node.querySelectorAll('select').forEach((s) => { if (wanted(s)) enhanceSelect(s); });
+  };
+  scan(root);
+  new MutationObserver((muts) => muts.forEach((m) => m.addedNodes.forEach(scan))).observe(root, { childList: true, subtree: true });
 }

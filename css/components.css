@@ -1952,6 +1952,11 @@ input:focus, select:focus, textarea:focus {
 /* ---- Shared filter dropdowns (enhanceSelect in js/components/FilterSelect.js) used on every page's filter bar ---- */
 .fs-native { display: none !important; }              /* the real <select> stays in the DOM, hidden, so page code keeps working */
 .fs-enh { position: relative; min-width: 0; }
+.fs-wrap { position: relative; }
+.fs-native.fs-native--req { display: block !important; position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; overflow: hidden; }
+.fs-enh .dash-field:disabled { opacity: .55; cursor: not-allowed; }
+.fs-search[hidden] { display: none; }
+.line-table .fs-enh .dash-field, .table-wrap .fs-enh .dash-field { height: 34px; }
 .fs-enh .dash-field {
   width: 100%; min-width: 0; height: 36px; padding: 0 2px; gap: var(--space-2);
   background: none; border: 0; border-bottom: 1px solid var(--border-subtle); border-radius: 0; box-shadow: none;

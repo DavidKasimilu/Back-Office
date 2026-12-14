@@ -8,7 +8,7 @@ import { Toast } from './components/Toast.js';
 import { DeviceTracker } from './components/DeviceTracker.js';
 import { supabase } from './supabaseClient.js';
 import { openSearchModal } from './components/CommandPalette.js';
-import { enhanceSelects } from './components/FilterSelect.js';
+import { enhanceSelects, autoEnhanceSelects } from './components/FilterSelect.js';
 
 let pendingAuthEmail = '';
 let realtimeChannel = null;
@@ -272,6 +272,8 @@ function bindAuthFormTransitions() {
   });
   // dropdowns in the register form use the app's own menu (no phone-style picker)
   enhanceSelects(document.getElementById('form-register'));
+  // every other dropdown on the platform (forms, dialogs, tables, settings) gets the same look, now and when it is built later
+  autoEnhanceSelects(document.body);
 
   // "Remember me" keeps only the email address on this device (never the password)
   const remember = document.getElementById('login-remember');

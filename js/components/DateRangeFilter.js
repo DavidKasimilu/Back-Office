@@ -179,8 +179,8 @@ export function mountDateRangeFilter(container, { initial, allowFuture = false, 
 
     if (window.lucide) window.lucide.createIcons({ root: pop });
 
-    // month / year pickers: the shared dropdown, never the phone's own select (the Dashboard keeps its own look)
-    if (!dash) enhanceSelects(pop, '.qs-cal-select');
+    // month / year pickers: the shared dropdown, never the phone's own select
+    enhanceSelects(pop, '.qs-cal-select');
     pop.querySelector('[data-qs-prev]').onclick = () => { viewDate = new Date(y, m - 1, 1); renderCalendar(); };
     pop.querySelector('[data-qs-next]').onclick = () => { viewDate = new Date(y, m + 1, 1); renderCalendar(); };
     pop.querySelector('[data-qs-month]').onchange = (e) => { viewDate = new Date(y, Number(e.target.value), 1); renderCalendar(); };

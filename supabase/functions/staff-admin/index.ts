@@ -38,14 +38,11 @@ function hasRight(rights: string[], key: string): boolean {
   return rights.includes('*') || rights.includes(key) || (key.endsWith('.view') && rights.includes(key.replace(/\.view$/, '.manage')));
 }
 
-// same rule as public.is_weak_pin() in the database (which is the final authority)
+// Any 4 digits are a valid PIN (0000, 1111, 1234 ... are allowed). Public.is_weak_pin() in the database only checks the format too.
 function isWeakPin(pin: string): boolean {
-  if (!/^\d{4}$/.test(pin)) return true;
-  if (/^(\d)\1{3}$/.test(pin)) return true;
-  return ['0123','1234','2345','3456','4567','5678','6789','3210','4321','5432','6543','7654','8765','9876',
-          '1212','2121','1122','2211','0101','1010','2580','0852','1357','2468','1004','2000','2001','6969','4200','1313','1999'].includes(pin);
+  return !/^\d{4}$/.test(pin);
 }
-const PIN_HELP = 'The PIN must be 4 digits and easy patterns are refused (1234, 0000, 1111, 2580, ...).';
+const PIN_HELP = 'The PIN must be exactly 4 digits.';
 
 // Everyone unlocks the POS lock screen with ONLY their 4-digit PIN, so a PIN must be unique among the people
 // who appear on the same lock screen: a shop's employees plus the company-wide administrators.
