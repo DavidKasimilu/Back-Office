@@ -2234,3 +2234,128 @@ input:focus, select:focus, textarea:focus {
 .rd-fmt-prev { height: 190px; overflow: hidden; border: 1px solid var(--border, #d9e2e8); border-radius: 8px; margin-bottom: 6px; }
 .rd-fmt-prev .rd-paper { transform: scale(.62); transform-origin: top center; max-width: none; width: 160%; margin-left: -30%; box-shadow: none; }
 @media (max-width: 900px) { .rd-page { grid-template-columns: 1fr; } .rd-form, .rd-view { padding: 16px; } }
+
+/* ========================================================================
+   List + form pages in the settings style: Categories and Units / measurements.
+   Narrow white cards on the grey page; an "Add" button with a menu, an icon toolbar,
+   a table with a Per page footer, and a separate Cancel / Save card under forms.
+   ======================================================================== */
+.lp-page { max-width: 686px; }
+.lp-page--narrow { max-width: 520px; }
+.lp-page .st-card { overflow: visible; }
+.lp-page .pf-card {
+  border: none; border-radius: var(--card-radius); box-shadow: var(--card-shadow);
+  padding: 32px; margin-bottom: 24px;
+}
+.lp-h { margin: 0 0 24px !important; font-size: 1.25rem !important; font-weight: 400 !important; line-height: 1.3; color: var(--text-main); }
+.lp-subtitle { margin: 32px 0 12px; font-size: 1rem; font-weight: 400; color: var(--text-muted); }
+
+/* toolbar: [Add category] [⋮] Import ........ [search] [refresh] */
+.lp-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.lp-actions .st-menu { left: 0; right: auto; top: 36px; min-width: 170px; }
+.lp-actions .st-kebab { width: 40px; height: 40px; color: var(--text-muted); }
+.lp-actions .st-kebab svg { width: 22px; height: 22px; }
+.st-link-btn.ink { color: var(--text-main); font-size: 0.875rem; letter-spacing: 0.03em; padding: 8px 10px; }
+.st-link-btn.danger { color: var(--color-danger); font-size: 0.875rem; padding: 8px 10px; }
+.st-link-btn:focus-visible, .lp-icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
+.st-tools input[type="search"] { width: 150px; }
+
+/* the buttons on these pages: square-ish, lifted, like the reference */
+.lp-page .btn, .lp-order-modal .btn {
+  height: 38px; padding: 6px 16px; border-radius: 2px; font-size: 0.9375rem; font-weight: 500; letter-spacing: 0.03em; width: auto;
+}
+.lp-page .btn-primary, .lp-order-modal .btn-primary {
+  box-shadow: 0 3px 1px -2px rgba(0,0,0,.2), 0 2px 2px 0 rgba(0,0,0,.14), 0 1px 5px 0 rgba(0,0,0,.12);
+}
+.lp-page .btn-outline, .lp-order-modal .btn-outline { background: transparent; color: var(--primary-text); border: 1px solid var(--primary); }
+.lp-page .btn-outline:hover, .lp-order-modal .btn-outline:hover { background: var(--primary-soft); }
+.lp-page .btn-outline.lp-delete { margin-right: auto; color: var(--color-danger); border-color: var(--color-danger); }
+.lp-page .btn-outline.lp-delete:hover { background: color-mix(in srgb, var(--color-danger) 8%, transparent); }
+.lp-page .pf-actions { padding: 16px 24px; gap: 16px; }
+
+/* table */
+/* the table sits 32px in from the card edge so the row lines are inset like the reference */
+.lp-table { width: calc(100% - 64px); margin: 0 32px; }
+.lp-table th:first-child, .lp-table td:first-child { padding-left: 0; }
+.lp-table th:last-child, .lp-table td:last-child { padding-right: 0; }
+/* checkbox column: the box sits 16px in and the thumbnail 32px after it */
+.lp-table th.lp-check, .lp-table td.lp-check { width: 48px; padding-left: 16px; padding-right: 0; }
+.lp-page input[type="radio"], .lp-page input[type="checkbox"] { accent-color: var(--primary); }
+.lp-page input[type="radio"] { width: 22px; height: 22px; margin: 0 8px 0 0; }
+.lp-table input[type="checkbox"] { width: 20px; height: 20px; accent-color: var(--primary); cursor: pointer; vertical-align: middle; }
+.lp-table tbody tr { cursor: pointer; }
+.lp-table tbody tr:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--primary-ring); }
+.lp-table--rich td { height: 97px; }
+.lp-table--rich th.lp-edit-col, .lp-table--rich td.lp-edit-col { width: 48px; padding-right: 4px; text-align: right; }
+.lp-table--plain td { height: 38px; padding-top: 0; padding-bottom: 0; }
+.lp-table--plain th:last-child, .lp-table--plain td:last-child { text-align: left; }
+.lp-name { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.lp-name-text { font-weight: 500; color: var(--text-main); overflow-wrap: anywhere; }
+.lp-thumb { flex: none; width: 80px; height: 80px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-card); box-shadow: 0 0 6px 1px rgba(15, 23, 42, 0.1); }
+.lp-disc { width: 60px; height: 60px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--disc-bg); color: rgba(255, 255, 255, 0.92); }
+.lp-disc svg { width: 30px; height: 30px; }
+.lp-disc img { width: 100%; height: 100%; object-fit: cover; }
+.lp-icon-btn { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; border: none; border-radius: 50%; background: transparent; color: var(--text-subtle); cursor: pointer; }
+.lp-icon-btn:hover { background: var(--bg-hover); color: var(--text-main); }
+.lp-icon-btn svg { width: 20px; height: 20px; }
+
+/* forms */
+.lp-page .mf + .mf, .lp-page .mf + #cat-parent-wrap, .lp-page #cat-parent-wrap + .mf { margin-top: 24px; }
+.lp-page .mf input { font-size: 0.9375rem; }
+.lp-image-row { flex-direction: column; gap: 16px; }
+.lp-image-row .pf-swatches { background: var(--bg-card); }
+.lp-image-row .pf-imgbox { background: var(--disc-bg); color: rgba(255, 255, 255, 0.92); }
+.lp-image-row .check-row { display: inline-flex; align-items: center; }
+.lp-image-row .check-row { color: var(--text-main); }
+.lp-toggle { margin-top: 28px; }
+.lp-toggle > span { color: var(--text-muted); font-size: 1rem; }
+.lp-note { margin: 24px 0 0; color: var(--text-muted); font-size: 1rem; line-height: 1.6; }
+.lp-add { display: inline-flex; align-items: center; gap: 12px; margin-top: 20px; font-size: 1.0625rem; letter-spacing: 0.03em; }
+.lp-add svg { width: 26px; height: 26px; color: var(--primary); }
+
+/* info bubble (a tap on a phone, hover or focus on a computer) */
+.lp-tip { position: relative; display: inline-flex; color: var(--text-muted); cursor: help; border-radius: 50%; }
+.lp-tip svg { width: 20px; height: 20px; }
+.lp-tip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
+.lp-tip::after {
+  content: attr(data-tip); display: none; position: absolute; left: -8px; top: calc(100% + 10px); z-index: 40;
+  width: max-content; max-width: min(300px, 78vw); padding: 14px 16px; border-radius: 4px; white-space: pre-line;
+  background: var(--bg-card); color: var(--text-main); font-size: 1rem; line-height: 1.35; font-weight: 400;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.25); pointer-events: none;
+}
+.lp-tip:hover::after, .lp-tip:focus-visible::after, .lp-tip.is-open::after { display: block; }
+
+/* conversions: Name | Value | Default | delete */
+.lp-conv { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) 64px 40px; gap: 12px 16px; align-items: center; }
+.lp-conv-head { font-size: 0.9375rem; font-weight: 700; color: var(--text-muted); }
+.lp-conv input[type="text"], .lp-conv input[type="number"] {
+  width: 100%; padding: 8px 0 6px; border: none; border-bottom: 1px solid var(--border-strong); border-radius: 0;
+  background: transparent; color: var(--text-main); font-size: 1rem; box-shadow: none;
+}
+.lp-conv input[type="text"]:focus, .lp-conv input[type="number"]:focus { border-bottom: 2px solid var(--primary); outline: none; box-shadow: none; }
+.lp-conv input[type="checkbox"] { width: 22px; height: 22px; margin: 0 auto; accent-color: var(--primary); cursor: pointer; }
+
+/* Change order dialog */
+.lp-order-modal { padding: 0; overflow: hidden; }
+.lp-order-modal .modal-head { margin: 0; padding: 24px 24px 4px; border-bottom: none; }
+.lp-order-modal .modal-title { font-size: 1.25rem; font-weight: 500; }
+.lp-order-modal .modal-body-content { padding: 0; }
+.lp-order-note { margin: 0; padding: 0 24px 16px; color: var(--text-muted); font-size: 1rem; line-height: 1.4; border-bottom: 1px solid var(--border-subtle); }
+.lp-order-note svg { width: 16px; height: 16px; vertical-align: -2px; }
+.lp-order-list { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow-y: auto; }
+.lp-order-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px 0 24px; min-height: 49px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-card); font-weight: 500; }
+.lp-order-row.is-dragging { background: var(--bg-hover); box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18); position: relative; z-index: 1; }
+.lp-grip { width: 40px; height: 40px; display: inline-flex; align-items: center; justify-content: center; border: none; background: transparent; color: var(--text-muted); border-radius: 50%; cursor: grab; touch-action: none; }
+.lp-grip:active { cursor: grabbing; }
+.lp-grip:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
+.lp-grip svg { width: 22px; height: 22px; }
+.lp-modal-actions { display: flex; justify-content: flex-end; gap: 16px; padding: 24px; border-top: 1px solid var(--border-subtle); }
+
+@media (max-width: 640px) {
+  .lp-page .pf-card { padding: 24px 18px; }
+  .lp-table { width: calc(100% - 36px); margin: 0 18px; }
+  .lp-table th.lp-check, .lp-table td.lp-check { width: 40px; padding-left: 4px; }
+  .lp-thumb { width: 64px; height: 64px; } .lp-disc { width: 48px; height: 48px; }
+  .lp-table--rich td { height: 84px; }
+  .lp-name { gap: 12px; }
+}

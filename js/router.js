@@ -57,7 +57,7 @@ const routes = {
     navKey: 'modifiers',
   },
   '#measurements': {
-    title: 'Measurements',
+    title: 'Units / measurements',
     loader: () => import('./views/measurements.js'),
     navKey: 'measurements',
   },

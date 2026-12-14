@@ -404,7 +404,7 @@ svg.lucide, i[data-lucide] {
 
 /* Dashboard's own date filter row (moved out of the top bar) */
 
-.viewport-area:has(.st-shell) { padding: 18px 16px 96px; }   /* Settings: cards sit 16px from the rail, 18px under the bar */
+.viewport-area:has(.st-shell), .viewport-area:has(.lp-page) { padding: 18px 16px 96px; }   /* Settings: cards sit 16px from the rail, 18px under the bar */
 .viewport-area {
   flex: 1;
   overflow-y: auto;

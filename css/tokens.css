@@ -99,6 +99,7 @@
   --topbar-glass-ring: rgba(255, 255, 255, 0.18);
   --card-radius: 4px;
   --card-shadow: 0 2px 5px rgba(15, 23, 42, 0.15);
+  --disc-bg: #e0e0e0;            /* empty picture / category tile */
   --rail-icon: #8fc9c3;          /* pale teal, inactive rail icon */
   --group-c1: #0d9488;           /* settings menu icon discs */
   --group-c2: #f59e0b;
@@ -206,6 +207,7 @@
   --switch-track: #4a5d85;
   --topbar-bg: #115e59;
   --card-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+  --disc-bg: #2b3a56;
   --rail-icon: #3f8f88;
   --switch-thumb: #e6edf7;
   --tooltip-bg: #e6edf7;
