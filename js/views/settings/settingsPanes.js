@@ -311,21 +311,21 @@ export function renderSubscriptions(target, ctx, settingsRow) {
   const expiryText = expiry ? new Date(expiry).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';
 
   target.innerHTML = `
-    <div class="row-between">
+    <div class="st-card-head">
       <h2 class="st-card-title">Subscriptions</h2>
-      <button type="button" class="st-link" id="btn-sub-more" style="margin-right:32px; font-weight:700; letter-spacing:0.04em; color:var(--teal-600); background:none; border:none; cursor:pointer;">MORE</button>
+      <button type="button" class="st-link-btn quiet" id="btn-sub-more">More</button>
     </div>
-    <div class="st-row" style="border-top:none;">
+    <div class="st-row st-row--plan">
       <div class="st-row-icon"><i data-lucide="tablet-smartphone"></i></div>
-      <div class="st-row-body" style="max-width:520px;">
+      <div class="st-row-body">
         <div class="st-row-title">Terminals</div>
         <div class="st-row-desc">Manage employees, create users, manage access rights, login alerts and sales by employee. Manage inventory, create purchase orders, goods received notes, view inventory history reports and more.</div>
       </div>
-      <div class="st-row-body" style="flex:0 0 220px;">
-        <div class="st-row-desc">Subscription expiration date:<br><strong style="color:var(--text-main);">${esc(expiryText)}</strong></div>
+      <div class="st-row-body st-row-ink">
+        Subscription expiration date:<br>${esc(expiryText)}
       </div>
     </div>
-    <div style="height:14px;"></div>`;
+    <div style="height:12px;"></div>`;
   target.querySelector('#btn-sub-more').onclick = () => ctx.go('billing-plans');
   if (window.lucide) window.lucide.createIcons({ root: target });
 }
@@ -333,16 +333,18 @@ export function renderSubscriptions(target, ctx, settingsRow) {
 export function renderPaymentMethod(target, ctx) {
   target.innerHTML = `
     <h2 class="st-card-title">Payment method</h2>
-    <div class="st-row" style="border-top:none; align-items:center;">
+    <div class="st-row st-row--tight">
       <div class="st-row-icon"><i data-lucide="credit-card"></i></div>
-      <div class="st-row-body"><div class="st-row-title" style="margin:0;">No card currently on file</div></div>
-      <button type="button" class="st-link" id="btn-add-pm" style="font-weight:700; letter-spacing:0.04em; color:var(--teal-600); background:none; border:none; cursor:pointer;">ADD PAYMENT METHOD</button>
+      <div class="st-row-body"><div class="st-row-title">No card currently on file</div></div>
+      <button type="button" class="st-link-btn" id="btn-add-pm">Add payment method</button>
     </div>
-    <div class="st-row" style="align-items:center;">
+    <hr class="st-rule" />
+    <div class="st-row st-row--tight">
       <div class="st-row-icon"></div>
-      <div class="st-row-body"><div class="st-row-desc" style="color:var(--text-main);">Edit your business name, add a billing contact or other information you want to include on your invoices.</div></div>
-      <button type="button" class="st-link" id="btn-add-bd" style="font-weight:700; letter-spacing:0.04em; color:var(--teal-600); background:none; border:none; cursor:pointer;">ADD BILLING DETAILS</button>
-    </div>`;
+      <div class="st-row-body st-row-ink">Edit your business name, add a billing contact or other information you want to include on your invoices.</div>
+      <button type="button" class="st-link-btn" id="btn-add-bd">Add billing details</button>
+    </div>
+    <div style="height:12px;"></div>`;
   const soon = () => Toast.info('Card payments are not connected yet. Contact billing to arrange payment.');
   target.querySelector('#btn-add-pm').onclick = soon;
   target.querySelector('#btn-add-bd').onclick = soon;

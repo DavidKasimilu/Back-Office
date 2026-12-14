@@ -29,7 +29,7 @@ export function applyTheme(mode = getThemeMode()) {
   const theme = resolveTheme(mode);
   document.documentElement.setAttribute('data-theme', theme);
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', theme === 'dark' ? '#0b1220' : '#f8fafc');
+  if (meta) meta.setAttribute('content', theme === 'dark' ? '#115e59' : '#0f766e');
   return theme;
 }
 

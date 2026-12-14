@@ -20,7 +20,7 @@
   color-scheme: light;
 
   /* ---- Surfaces ------------------------------------------------------- */
-  --bg-canvas: #f8fafc;      /* page background                       */
+  --bg-canvas: #f0f2f5;      /* page background (soft grey so white cards lift off it) */
   --bg-card: #ffffff;        /* cards, panels, inputs, popovers       */
   --bg-subtle: #f8fafc;      /* table heads, section bands            */
   --bg-hover: #f1f5f9;       /* row / item hover                      */
@@ -84,13 +84,26 @@
   --chart-grid: #e5e7eb;
 
   /* ---- Controls ------------------------------------------------------- */
-  --switch-track: #cbd5e1;
+  --switch-track: #b4bcc8;
   --switch-thumb: #ffffff;
   --tooltip-bg: #1e293b;
   --tooltip-text: #ffffff;
 
   /* ---- Shift report section titles ---------------------------------- */
   --report-heading: #1d7fc4;
+
+  /* ---- App bar, rail & settings cards --------------------------------- */
+  --topbar-bg: #0f766e;          /* solid brand bar (deep teal) */
+  --topbar-text: #ffffff;
+  --topbar-glass: rgba(255, 255, 255, 0.14);   /* search pill, hover wash on the bar */
+  --topbar-glass-ring: rgba(255, 255, 255, 0.18);
+  --card-radius: 4px;
+  --card-shadow: 0 2px 5px rgba(15, 23, 42, 0.15);
+  --rail-icon: #8fc9c3;          /* pale teal, inactive rail icon */
+  --group-c1: #0d9488;           /* settings menu icon discs */
+  --group-c2: #f59e0b;
+  --group-c3: #9575cd;
+  --group-c4: #ec7a9a;
 
   /* ---- Overlays & elevation ------------------------------------------ */
   --overlay: rgba(15, 23, 42, 0.45);
@@ -190,7 +203,10 @@
 
   --chart-grid: #25324a;
 
-  --switch-track: #35466a;
+  --switch-track: #4a5d85;
+  --topbar-bg: #115e59;
+  --card-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+  --rail-icon: #3f8f88;
   --switch-thumb: #e6edf7;
   --tooltip-bg: #e6edf7;
   --tooltip-text: #0b1220;

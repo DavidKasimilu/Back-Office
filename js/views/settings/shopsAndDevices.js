@@ -5,6 +5,7 @@ import { Toast } from '../../components/Toast.js';
 import { scoped } from '../../tenant.js';
 import { MAX_POS_NAME } from '../../components/terminals.js';
 import { kebabHtml, bindKebabs } from '../../components/Kebab.js';
+import { createPager } from '../../components/Pager.js';
 
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,9 +34,11 @@ export async function renderShopsPane(target, ctx) {
         <button type="button" class="toolbar-icon-btn" id="shop-refresh" title="Refresh"><i data-lucide="refresh-cw"></i></button>
       </div>
     </div>
-    <div class="table-wrap" id="shops-table"></div>`;
+    <div class="table-wrap" id="shops-table"></div>
+    <div class="st-pager" id="shops-pager"></div>`;
   if (window.lucide) window.lucide.createIcons({ root: target });
 
+  const pager = createPager(target.querySelector('#shops-pager'), { onChange: () => render() });
   let shops = [];
   let counts = {};
   let search = '';
@@ -61,7 +64,8 @@ export async function renderShopsPane(target, ctx) {
   function render() {
     unbind();
     const holder = target.querySelector('#shops-table');
-    const items = shops.filter((s) => !search || `${s.name} ${s.address || ''} ${s.branch_code || ''}`.toLowerCase().includes(search));
+    const matches = shops.filter((s) => !search || `${s.name} ${s.address || ''} ${s.branch_code || ''}`.toLowerCase().includes(search));
+    const items = pager.slice(matches);
     if (!items.length) { holder.innerHTML = '<div class="st-empty">No shops found.</div>'; return; }
 
     holder.innerHTML = `
@@ -110,9 +114,9 @@ export async function renderShopsPane(target, ctx) {
   target.querySelector('#shop-search-toggle').onclick = () => {
     searchEl.classList.toggle('hidden');
     if (!searchEl.classList.contains('hidden')) searchEl.focus();
-    else { search = ''; searchEl.value = ''; render(); }
+    else { search = ''; searchEl.value = ''; pager.reset(); render(); }
   };
-  searchEl.oninput = () => { search = searchEl.value.trim().toLowerCase(); render(); };
+  searchEl.oninput = () => { search = searchEl.value.trim().toLowerCase(); pager.reset(); render(); };
 
   await load();
   return () => unbind();
@@ -177,10 +181,11 @@ export async function renderPosDevicesPane(target, ctx, preset = {}) {
       </div>
     </div>
     <div class="table-wrap" id="pos-table"></div>
-    <div style="height:18px;"></div>`;
+    <div class="st-pager" id="pos-pager"></div>`;
   if (window.lucide) window.lucide.createIcons({ root: target });
 
   const filterEl = target.querySelector('#pos-shop-filter');
+  const pager = createPager(target.querySelector('#pos-pager'), { onChange: () => render() });
 
   async function load() {
     const holder = target.querySelector('#pos-table');
@@ -204,9 +209,10 @@ export async function renderPosDevicesPane(target, ctx, preset = {}) {
   function render() {
     unbind();
     const holder = target.querySelector('#pos-table');
-    const items = terminals.filter((t) =>
+    const matches = terminals.filter((t) =>
       (!shopFilter || t.shop_id === shopFilter) &&
       (!search || `${t.name} ${t.pos_key} ${shopName(t.shop_id)}`.toLowerCase().includes(search)));
+    const items = pager.slice(matches);
 
     if (!items.length) {
       holder.innerHTML = `<div class="st-empty">${terminals.length ? 'No POS devices match.' : 'No POS devices yet. Add a POS, then enter its key in the POS app.'}</div>`;
@@ -413,14 +419,14 @@ export async function renderPosDevicesPane(target, ctx, preset = {}) {
   if (add) add.onclick = () => openTerminalModal(null);
   target.querySelector('#pos-refresh').onclick = load;
   target.querySelector('#pos-activity').onclick = () => openActivity(null);
-  filterEl.onchange = () => { shopFilter = filterEl.value; render(); };
+  filterEl.onchange = () => { shopFilter = filterEl.value; pager.reset(); render(); };
   const searchEl = target.querySelector('#pos-search');
   target.querySelector('#pos-search-toggle').onclick = () => {
     searchEl.classList.toggle('hidden');
     if (!searchEl.classList.contains('hidden')) searchEl.focus();
-    else { search = ''; searchEl.value = ''; render(); }
+    else { search = ''; searchEl.value = ''; pager.reset(); render(); }
   };
-  searchEl.oninput = () => { search = searchEl.value.trim().toLowerCase(); render(); };
+  searchEl.oninput = () => { search = searchEl.value.trim().toLowerCase(); pager.reset(); render(); };
 
   // a device linking or renaming itself shows up here without a refresh
   channel = supabase
