@@ -29,3 +29,31 @@ export function renderPie(el, items, { minLabel = 0.06 } = {}) {
       <div class="sp-legend">${items.map((d, n) => `<span class="sp-key"><i style="background:${COLORS[n % COLORS.length]}"></i>${esc(d.label)}</span>`).join('')}</div>
     </div>`;
 }
+
+// ---- helpers every report uses so they all draw the same pie ------------------------------------------
+
+// rows -> [{ label, value }] summed per key, biggest first
+export function groupSum(rows, keyFn, valueFn) {
+  const map = new Map();
+  (rows || []).forEach((r) => {
+    const key = String(keyFn(r) ?? '-') || '-';
+    map.set(key, (map.get(key) || 0) + (Number(valueFn(r)) || 0));
+  });
+  return [...map].map(([label, value]) => ({ label, value })).sort((a, b) => b.value - a.value);
+}
+
+// keep the biggest n slices and fold the rest into "Other" so the legend stays readable
+export function topSlices(items, n = 8) {
+  const list = (items || []).filter((i) => Number(i.value) > 0).sort((a, b) => b.value - a.value);
+  if (list.length <= n) return list;
+  const rest = list.slice(n).reduce((t, i) => t + Number(i.value), 0);
+  return [...list.slice(0, n), { label: 'Other', value: rest }];
+}
+
+// A titled card holding the pie: drop it in any empty element on a report page.
+//   reportPie(el, 'Sales by product', [{ label, value }])
+export function reportPie(el, title, items, opts = {}) {
+  if (!el) return;
+  el.innerHTML = `<section class="dash-card sbp-chart sp-card" aria-label="${esc(title)}"><div class="dash-card-title sp-title">${esc(title)}</div><div data-pie></div></section>`;
+  renderPie(el.querySelector('[data-pie]'), topSlices(items, opts.top || 8), { minLabel: opts.minLabel ?? 0.05 });
+}

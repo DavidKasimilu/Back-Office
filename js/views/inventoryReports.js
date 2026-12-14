@@ -6,6 +6,7 @@ import { renderDataTable } from '../components/DataTable.js';
 import { Toast } from '../components/Toast.js';
 import { Modal } from '../components/Modal.js';
 import { scoped } from '../tenant.js';
+import { reportPie, groupSum } from '../components/SimplePie.js';
 import { listToolbar, pager, esc, qtyFmt, dayStartISO, dayEndISO } from '../components/DocPage.js';
 
 export async function mount(container, _tab, _query, cleanHash) {   // the router passes (container, tab, query, route hash)
@@ -35,6 +36,8 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
       <button class="tab" data-report-tab="supplier-settlements">Supplier credit settlements</button>
       <div class="tabs-actions" id="report-actions"></div>
     </div>
+
+    <div id="inventory-pie"></div>
 
     <div class="chart-box table-card">
       <div class="kpi-strip hidden" id="inventory-kpis">
@@ -83,11 +86,14 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
     };
   });
 
+  const pie = (title, items) => reportPie(document.getElementById('inventory-pie'), title, items);
+
   async function loadActiveReportTab() {
     const tableArea = document.getElementById('inventory-report-table-content');
     if (!tableArea) return;
 
     tableArea.innerHTML = loadingState('Loading report…');
+    document.getElementById('inventory-pie').innerHTML = '';
     renderActions();
     document.getElementById('inventory-kpis')?.classList.toggle('hidden', !['valuation', 'summary'].includes(activeTab));
 
@@ -163,6 +169,8 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
     const kpiPct = document.getElementById('kpi-margin-pct');
     if (kpiPct) kpiPct.textContent = `Estimated margin: ${grandRetail > 0 ? Math.round(((grandRetail - grandCost) / grandRetail) * 100) : 0}%`;
 
+    pie('Stock sales value by category', groupSum(reportData, (r) => r.category, (r) => r.total_retail));
+
     renderDataTable({
       targetId: 'inventory-report-table-content',
       columns: [
@@ -227,6 +235,8 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
     const kpiPct = document.getElementById('kpi-margin-pct');
     if (kpiPct) kpiPct.textContent = `Estimated margin: ${grandRetail > 0 ? Math.round(((grandRetail - grandCost) / grandRetail) * 100) : 0}%`;
 
+    pie('Stock sales value by category', rows.map((r) => ({ label: r.category, value: r.total_retail })));
+
     renderDataTable({
       targetId: 'inventory-report-table-content',
       showDefaultAction: false,
@@ -276,6 +286,8 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
           est_reorder_cost: reorderQty * Number(i.products?.cost_price || 0),
         };
       });
+
+    pie('Estimated reorder cost by supplier', groupSum(reorderData, (r) => r.supplier, (r) => r.est_reorder_cost));
 
     renderDataTable({
       targetId: 'inventory-report-table-content',
@@ -350,6 +362,8 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
       const pName = new Map((prods || []).map((p) => [p.id, p.name]));
       const uName = new Map((users || []).map((u) => [u.id, u.full_name]));
 
+      pie('Movements by type (this page)', groupSum(rows, (r) => MOVE_TYPES[r.transaction_type] || LEGACY[r.transaction_type] || r.transaction_type || 'Other', () => 1));
+
       renderDataTable({
         targetId: 'mv-table',
         showDefaultAction: false,
@@ -404,6 +418,8 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
         return { product_name: p.name, stock_as_of: data ? Number(data.balance_after || 0) : 0, has_history: !!data };
       }));
 
+      pie('Stock on hand by product', results.filter((r) => r.has_history).map((r) => ({ label: r.product_name, value: r.stock_as_of })));
+
       renderDataTable({
         targetId: 'bd-table',
         showDefaultAction: false,
@@ -457,6 +473,8 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
       const { data: settlements, error } = await query;
       if (error) { tableEl.innerHTML = errorState(error.message); return; }
 
+      pie('Amount paid by supplier', groupSum(settlements, (r) => r.suppliers?.name || 'Supplier', (r) => r.amount_paid));
+
       renderDataTable({
         targetId: 'sc-table',
         showDefaultAction: false,
@@ -489,6 +507,9 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
 
     const today = new Date();
     today.setHours(0, 0, 0, 0);
+
+    const daysLeftOf = (b) => Math.ceil((new Date(b.expiry_date) - today) / 86400000);
+    pie('Batches by expiry status', groupSum(batches, (b) => { const d = daysLeftOf(b); return d < 0 ? 'Expired' : d <= 7 ? 'Expiring within 7 days' : 'In date'; }, () => 1));
 
     renderDataTable({
       targetId: 'inventory-report-table-content',

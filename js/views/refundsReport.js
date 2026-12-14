@@ -9,6 +9,7 @@ import { createReportTable } from '../components/ReportTable.js';
 import { mountReportFilters } from '../components/ReportFilters.js';
 import { mountFilterSelect } from '../components/FilterSelect.js';
 import { mountChart, fmt2 } from '../components/DashCharts.js';
+import { renderPie, topSlices } from '../components/SimplePie.js';
 import { bucketPlan, bucketOf, bucketLabels } from '../components/ReportBuckets.js';
 import { esc, money, ymd, shortDate, clock, dateTime, fetchAll } from '../components/format.js';
 
@@ -19,7 +20,7 @@ const STATS = [
   { key: 'count', label: 'Total number of refunds', tone: 'orange' },
   { key: 'customers', label: 'Total unique customers', tone: 'pink' },
 ];
-const CHART_TYPES = [{ value: 'line', label: 'Line' }, { value: 'bar', label: 'Bar' }];
+const CHART_TYPES = [{ value: 'line', label: 'Line' }, { value: 'bar', label: 'Bar' }, { value: 'pie', label: 'Pie' }];
 const GROUPS = [
   { value: 'hour', label: 'Hours' }, { value: 'day', label: 'Days' },
   { value: 'week', label: 'Weeks' }, { value: 'month', label: 'Months' },
@@ -75,6 +76,7 @@ export async function mountRefunds(container) {
           <div class="rf-field rc-sel" data-chart-group></div>
         </div>
         <div data-chart></div>
+        <div data-pie hidden></div>
         <div class="dash-legend rc-legend">
           <span class="dash-legend-item"><i class="dc-key dc-refund"></i>Refund amount</span>
         </div>
@@ -100,7 +102,7 @@ export async function mountRefunds(container) {
     onChange: (v) => { group = v; paintChart(); },
   });
   let chart = mountChart(q('[data-chart]'), chartType);
-  function remountChart() { chart.destroy(); chart = mountChart(q('[data-chart]'), chartType); }
+  function remountChart() { if (chartType === 'pie') return; chart.destroy(); chart = mountChart(q('[data-chart]'), chartType); }   // the pie has its own box
 
   function paintStats() {
     const amount = shown.reduce((t, o) => t + Number(o.total || 0), 0);
@@ -124,6 +126,16 @@ export async function mountRefunds(container) {
       const i = bucketOf(o.created_at, st.from, plan);
       if (i >= 0 && i < plan.count) sums[i] += Number(o.total || 0);
     });
+    // Pie: each period's share of the refunded amount; the line / bar chart and its legend step aside
+    const asPie = chartType === 'pie';
+    q('[data-chart]').hidden = asPie;
+    q('[data-pie]').hidden = !asPie;
+    q('.rc-legend').hidden = asPie;
+    if (asPie) {
+      const names = bucketLabels(st.from, plan);
+      renderPie(q('[data-pie]'), topSlices(names.map((label, i) => ({ label, value: sums[i] })), 8), { minLabel: 0.04 });
+      return;
+    }
     chart.set({
       label: 'Refund amount over time',
       categories: bucketLabels(st.from, plan),

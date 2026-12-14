@@ -9,6 +9,7 @@ import { startOfDayISO, endOfDayISO } from '../components/DateRangeFilter.js';
 import { createReportTable } from '../components/ReportTable.js';
 import { mountReportFilters } from '../components/ReportFilters.js';
 import { fmt2 } from '../components/DashCharts.js';
+import { reportPie, groupSum } from '../components/SimplePie.js';
 import { esc, ymd, shortDate, clock, dateTime, fetchAll } from '../components/format.js';
 
 const personName = (p) => p?.full_name || p?.email || 'Staff';
@@ -57,6 +58,7 @@ export async function mountSalesDiscounts(container) {
           </div>
         </div>`).join('')}
     </section>
+    <div data-pie-card></div>
     <section class="dash-card rcpt-chart" data-empty hidden aria-label="No discounts">
       <div class="rc-empty">
         <span class="rc-empty-icon"><i data-lucide="clipboard-list"></i></span>
@@ -97,6 +99,8 @@ export async function mountSalesDiscounts(container) {
     q('[data-stat="receipts"]').textContent = rows.length.toLocaleString('en-US');
     q('[data-stat="discount"]').textContent = m2(rows.reduce((t, r) => t + r.discount, 0));
     q('[data-stat="qty"]').textContent = rows.reduce((t, r) => t + r.qty, 0).toLocaleString('en-US');
+    if (rows.length) reportPie(q('[data-pie-card]'), 'Discount by employee', groupSum(rows, (r) => r.employee, (r) => r.discount));
+    else q('[data-pie-card]').innerHTML = '';
     q('[data-empty]').hidden = rows.length > 0;
     q('[data-list]').hidden = rows.length === 0;
     if (window.lucide) window.lucide.createIcons({ root: q('[data-empty]') });
