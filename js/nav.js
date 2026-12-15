@@ -82,7 +82,7 @@ export const NAV = [
       L('Products', '#products'),
       L('Categories', '#categories'),
       L('Modifiers', '#modifiers'),
-      L('Measurements', '#measurements'),
+      L('Units / measurements', '#measurements'),
       L('Deleted items', '#deleted-items'),
     ],
   },
@@ -220,16 +220,9 @@ function groupHtml(group) {
 }
 
 const drawerHtml = () => `
-  <div class="nav-drawer-head">
-    <button type="button" class="rail-burger" id="btn-drawer-close" aria-label="Close menu">${icon('menu')}</button>
-    <img class="drawer-logo" src="assets/logo.png" alt="QuickSell POS" />
-  </div>
   <nav class="sb-nav" id="sb-nav" aria-label="Main navigation">
-    ${NAV.map((n) => (n.href ? single(n) : groupHtml(n))).join('')}
-  </nav>
-  <div class="sb-footer">
-    ${single(SETTINGS)}
-  </div>`;
+    ${[...NAV, SETTINGS].map((n) => (n.href ? single(n) : groupHtml(n))).join('')}
+  </nav>`;
 
 // ---- rail (icons only) ----
 const railSingle = (node) =>
@@ -253,10 +246,15 @@ const railHtml = () => `
 const flyLeaf = (item) =>
   `<a class="fly-link" href="${esc(item.href)}"${rightAttr(item.href)}>${esc(item.label)}</a>`;
 
+const flySection = (s) => (s.collapsible
+  ? `<div class="fly-section fly-acc">
+      <button type="button" class="fly-acc-head" aria-expanded="false"><span>${esc(s.label)}</span>${icon('chevron-down', 'sb-chevron')}</button>
+      <div class="fly-acc-items">${s.items.map(flyLeaf).join('')}</div>
+    </div>`
+  : `<div class="fly-section"><div class="fly-label">${esc(s.label)}</div>${s.items.map(flyLeaf).join('')}</div>`);
+
 function flyoutHtml(group) {
-  const body = group.items
-    ? group.items.map(flyLeaf).join('')
-    : group.sections.map((s) => `<div class="fly-section"><div class="fly-label">${esc(s.label)}</div>${s.items.map(flyLeaf).join('')}</div>`).join('');
+  const body = group.items ? group.items.map(flyLeaf).join('') : group.sections.map(flySection).join('');
   return `<div class="fly-title">${esc(group.label)}</div>${body}`;
 }
 
@@ -292,6 +290,7 @@ const userMenuHtml = () => `
 // ---------------------------------------------------------------------------
 let rail; let drawer; let flyout; let backdrop; let topToggle; let userMenu; let tip;
 let flyoutOwner = null; let userTrigger = null; let drawerOpener = null;
+let railOpener = null;
 const desktop = window.matchMedia('(min-width: 1024px)');
 
 const allowed = (el) => !el.dataset.right || hasRight(el.dataset.right);
@@ -340,15 +339,38 @@ function setDrawer(open, opener) {
   document.getElementById('btn-menu')?.setAttribute('aria-expanded', String(open));
   topToggle?.setAttribute('aria-expanded', String(open));
   if (open) {
-    syncActiveNav();                                   // expand the group holding the current page
-    drawer.querySelector('#btn-drawer-close')?.focus();
+    drawer.querySelectorAll('.sb-group.open, .sb-section.open').forEach((el) => setOpen(el, false));   // every drop-down starts closed
+    syncActiveNav();                                   // highlights the page you are on, expands nothing
+    drawer.querySelector('.sb-link')?.focus();
   } else {
     drawerOpener?.focus?.();
     drawerOpener = null;
   }
 }
 
+/* ---------- phone / tablet: the burger slides in the icon rail ---------- */
+const railIsOpen = () => rail.classList.contains('open');
+function setRail(open, opener) {
+  if (open === railIsOpen()) return;
+  if (open) { closeFlyout(); toggleUserMenu(false); railOpener = opener || document.activeElement; }
+  rail.classList.toggle('open', open);
+  backdrop.classList.toggle('hidden', !open);
+  topToggle?.setAttribute('aria-expanded', String(open));
+  if (!open) { closeFlyout(); railOpener?.focus?.(); railOpener = null; }
+}
+/** One entry point for every burger: the labelled drawer on a computer, the icon rail on a phone. */
+const menuIsOpen = () => (desktop.matches ? drawerIsOpen() : railIsOpen());
+const setMenu = (open, opener) => (desktop.matches ? setDrawer(open, opener) : setRail(open, opener));
+const closeMenus = () => { setDrawer(false); setRail(false); };
+
 /* ---------- flyout ---------- */
+function placeFlyout() {
+  if (!flyoutOwner) return;
+  const r = flyoutOwner.getBoundingClientRect();
+  const h = flyout.offsetHeight;
+  flyout.style.left = `${r.right + 10}px`;
+  flyout.style.top = `${Math.max(12, Math.min(r.top, window.innerHeight - h - 12))}px`;
+}
 function openFlyout(btn) {
   const group = NAV.find((n) => n.key === btn.dataset.key);
   if (!group) return;
@@ -356,6 +378,7 @@ function openFlyout(btn) {
   closeFlyout(); toggleUserMenu(false); hideTip();
 
   flyout.innerHTML = flyoutHtml(group);
+  window.lucide?.createIcons({ root: flyout });
   flyout.querySelectorAll('[data-right]').forEach((a) => a.classList.toggle('hidden', !allowed(a)));
   flyout.querySelectorAll('.fly-section').forEach((s) => s.classList.toggle('hidden', !s.querySelector('.fly-link:not(.hidden)')));
   const hash = window.location.hash || '#dashboard';
@@ -367,13 +390,9 @@ function openFlyout(btn) {
 
   flyout.style.visibility = 'hidden';
   flyout.classList.remove('hidden');
-  const r = btn.getBoundingClientRect();
-  const h = flyout.offsetHeight;
-  flyout.style.left = `${r.right + 10}px`;
-  flyout.style.top = `${Math.max(12, Math.min(r.top, window.innerHeight - h - 12))}px`;
-  flyout.style.visibility = '';
-
   flyoutOwner = btn;
+  placeFlyout();
+  flyout.style.visibility = '';
   btn.classList.add('open');
   btn.setAttribute('aria-expanded', 'true');
 }
@@ -411,10 +430,7 @@ export function syncActiveNav(hash = window.location.hash || '#dashboard') {
   link.setAttribute('aria-current', 'page');
   const group = link.closest('.sb-group');
   if (group) {
-    group.classList.add('has-active');
-    openGroup(group);
-    const section = link.closest('.sb-section');
-    if (section?.querySelector('.sb-section-head')) openSection(section);
+    group.classList.add('has-active');      // marks the group; the drop-down itself stays closed until tapped
   }
 }
 
@@ -518,12 +534,12 @@ export function initNav() {
 
   // ---- rail: burger opens the drawer; group icons open a floating list ----
   rail.addEventListener('click', (e) => {
-    if (e.target.closest('#btn-menu')) { setDrawer(true, e.target.closest('#btn-menu')); return; }
+    if (e.target.closest('#btn-menu')) { setDrawer(!drawerIsOpen(), e.target.closest('#btn-menu')); return; }
     const group = e.target.closest('.rail-group');
     if (group) { openFlyout(group); return; }
     const user = e.target.closest('.js-user-trigger');
     if (user) { toggleUserMenu(undefined, user); return; }
-    if (e.target.closest('a.rail-link')) { closeFlyout(); hideTip(); }
+    if (e.target.closest('a.rail-link')) { closeFlyout(); hideTip(); if (!desktop.matches) setRail(false); }
   });
   rail.addEventListener('mouseover', (e) => { const el = e.target.closest('[data-tooltip]'); if (el) showTip(el); });
   rail.addEventListener('mouseout', (e) => { if (e.target.closest('[data-tooltip]')) hideTip(); });
@@ -531,11 +547,21 @@ export function initNav() {
   rail.addEventListener('focusout', hideTip);
 
   // ---- floating list: choosing a page closes it ----
-  flyout.addEventListener('click', (e) => { if (e.target.closest('a.fly-link')) closeFlyout(); });
+  flyout.addEventListener('click', (e) => {
+    const head = e.target.closest('.fly-acc-head');
+    if (head) {                                              // long lists (Reports): tap a heading to open it
+      const sec = head.closest('.fly-acc');
+      const on = !sec.classList.contains('open');
+      sec.classList.toggle('open', on);
+      head.setAttribute('aria-expanded', String(on));
+      placeFlyout();
+      return;
+    }
+    if (e.target.closest('a.fly-link')) { closeFlyout(); if (!desktop.matches) setRail(false); }
+  });
 
   // ---- drawer: accordion; choosing a page retracts it ----
   drawer.addEventListener('click', (e) => {
-    if (e.target.closest('#btn-drawer-close')) { setDrawer(false); return; }
     const head = e.target.closest('.sb-group-head');
     if (head) {
       const group = head.closest('.sb-group');
@@ -558,14 +584,14 @@ export function initNav() {
     const theme = e.target.closest('[data-theme-set]');
     if (theme) { setThemeMode(theme.dataset.themeSet); syncThemeButtons(); return; }
     // profile / sign out are bound in app.js by id: just close the menu and the drawer
-    if (e.target.closest('.um-item')) { toggleUserMenu(false); setDrawer(false); }
+    if (e.target.closest('.um-item')) { toggleUserMenu(false); closeMenus(); }
   });
 
   // ---- phones / tablets: no rail, the top-bar burger opens the drawer ----
-  topToggle?.addEventListener('click', () => setDrawer(!drawerIsOpen(), topToggle));
+  topToggle?.addEventListener('click', () => setMenu(!menuIsOpen(), topToggle));
 
   // ---- click outside: closes the drawer, the floating list and the account menu ----
-  backdrop?.addEventListener('click', () => setDrawer(false));
+  backdrop?.addEventListener('click', closeMenus);
   document.addEventListener('click', (e) => {
     if (flyoutOwner && !e.target.closest('#sb-flyout') && !e.target.closest('.rail-group')) closeFlyout();
     if (userTrigger && !e.target.closest('.um-menu') && !e.target.closest('.js-user-trigger')) toggleUserMenu(false);
@@ -574,9 +600,9 @@ export function initNav() {
     if (e.key !== 'Escape') return;
     if (flyoutOwner) { const b = flyoutOwner; closeFlyout(); b.focus(); return; }
     if (userTrigger) { const t = userTrigger; toggleUserMenu(false); t.focus(); return; }
-    if (drawerIsOpen()) setDrawer(false);
+    if (drawerIsOpen() || railIsOpen()) closeMenus();
   });
-  desktop.addEventListener?.('change', () => { closeFlyout(); toggleUserMenu(false); setDrawer(false); hideTip(); });
+  desktop.addEventListener?.('change', () => { closeFlyout(); toggleUserMenu(false); closeMenus(); hideTip(); });
   window.addEventListener('resize', () => { closeFlyout(); hideTip(); });
   rail.querySelector('.rail-nav')?.addEventListener('scroll', () => { closeFlyout(); hideTip(); });
 

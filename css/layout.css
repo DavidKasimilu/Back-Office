@@ -5,7 +5,7 @@
    ========================================================================== */
 :root {
   --sidebar-rail: 72px;        /* always-visible icon rail    */
-  --nav-drawer-width: 280px;   /* full menu drawer            */
+  --nav-drawer-width: 324px;   /* full menu drawer            */
   --topbar-height: 50px;
   --drawer-width: 380px;
   --z-topbar: 20;
@@ -566,7 +566,19 @@ html.booting #app-container, html.booting #auth-container { visibility: hidden; 
 }
 
 @media (max-width: 1023.98px) {
-  .sidebar { display: none; }
+  /* phones / tablets: the top-bar burger slides the icon rail in under the bar; tapping an icon opens its list beside it */
+  .sidebar {
+    top: var(--topbar-height); width: 64px; z-index: var(--z-nav-drawer);
+    visibility: hidden; transform: translateX(-100%);
+    transition: transform var(--transition-smooth), visibility 0s linear 0.25s;
+  }
+  .sidebar.open { visibility: visible; transform: none; transition: transform var(--transition-smooth), visibility 0s; }
+  .sidebar .rail-top { display: none; }
+  .rail-link { height: 58px; }
+  .nav-flyout { width: min(280px, calc(100vw - 96px)); }
+  .nav-flyout .fly-title { display: none; }
+  .fly-link { height: 44px; font-size: var(--text-base); padding: 0 14px; border-radius: var(--radius-md); }
+  .fly-acc-head { height: 44px; padding: 0 14px; }
   .main-content { margin-left: 0; width: 100vw; }
   .top-bar { padding-left: var(--space-2); padding-right: var(--space-4); }
 }
@@ -709,3 +721,52 @@ html.booting #app-container, html.booting #auth-container { visibility: hidden; 
   .dash-panel { padding: var(--space-4); }
   .dash-legend { justify-content: flex-start; }
 }
+
+/* ==========================================================================
+   Menu (full labelled drawer + collapsible flyout lists)
+   The drawer opens under the top bar, every drop-down is closed until tapped.
+   ========================================================================== */
+.nav-drawer { top: var(--topbar-height); border-right: none; box-shadow: 2px 0 8px rgba(0, 0, 0, 0.18); }
+.sb-backdrop { top: var(--topbar-height); }
+.sb-nav { padding: 0; gap: 0; }
+
+.sb-nav > .sb-link,
+.sb-group-head {
+  height: 60px; padding: 0 20px 0 24px; gap: 16px;
+  border-radius: 0; color: var(--primary-text); font-size: var(--text-base); font-weight: 700;
+}
+.sb-nav > .sb-link svg, .sb-group-head > svg:first-child { width: 25px; height: 25px; color: var(--rail-icon); }
+.sb-group-head .sb-chevron { width: 20px; height: 20px; color: var(--text-secondary); }
+.sb-nav > .sb-link:hover, .sb-group-head:hover { background: var(--bg-hover); color: var(--primary-text); }
+.sb-nav > .sb-link.active,
+.sb-group.has-active > .sb-group-head,
+.sb-group.open > .sb-group-head { background: var(--bg-canvas); color: var(--primary-text); font-weight: 700; }
+.sb-nav > .sb-link.active::before,
+.sb-group.has-active > .sb-group-head::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--primary); }
+.sb-nav > .sb-link.active svg, .sb-group.has-active > .sb-group-head > svg:first-child, .sb-group.open > .sb-group-head > svg:first-child { color: var(--primary); }
+
+.sb-children { margin: 0; padding: 4px 0 8px; border-left: none; gap: 0; background: var(--bg-card); }
+.sb-leaf { height: 44px; padding: 0 20px 0 65px; border-radius: 0; font-size: var(--text-sm); font-weight: 500; color: var(--text-secondary); }
+.sb-leaf.active { background: var(--primary-soft); color: var(--primary-text); font-weight: 600; }
+.sb-section-label, .sb-section-head { padding: 10px 20px 4px 65px; }
+.sb-section-head {
+  height: 44px; padding-top: 0; padding-bottom: 0; border-radius: 0;
+  text-transform: none; letter-spacing: 0; font-size: var(--text-sm); font-weight: 600; color: var(--text-main);
+}
+.sb-section-head .sb-chevron { width: 18px; height: 18px; }
+.sb-section-items .sb-leaf { padding-left: 81px; }
+
+/* flyout lists: long groups (Reports) fold their headings until tapped */
+.fly-acc-head {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%; height: 36px; padding: 0 10px;
+  border: none; border-radius: var(--radius-sm); background: transparent;
+  color: var(--text-main); font: inherit; font-size: var(--text-sm); font-weight: 600; cursor: pointer;
+}
+.fly-acc-head:hover { background: var(--bg-hover); }
+.fly-acc-head:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--primary-ring); }
+.fly-acc-head .sb-chevron { width: 18px; height: 18px; }
+.fly-acc-items { display: none; flex-direction: column; padding-left: 10px; }
+.fly-acc.open > .fly-acc-items { display: flex; }
+.fly-acc.open > .fly-acc-head .sb-chevron { transform: rotate(180deg); }
+.fly-acc.open { padding-bottom: 4px; }
