@@ -228,9 +228,12 @@ export async function renderTaxesPane(target) {
         <h2>Taxes / charges</h2>
         <p style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">Configure VAT, catering levies, and service charges applied at checkout.</p>
       </div>
-      <button class="btn btn-primary btn-sm" id="btn-add-tax">
-        <i data-lucide="plus"></i> Add Tax / Charge
-      </button>
+      <div class="row" style="gap:8px;">
+        <button class="btn btn-outline btn-sm" id="btn-charge-settings" title="Charge settings" aria-label="Charge settings"><i data-lucide="settings"></i></button>
+        <button class="btn btn-primary btn-sm" id="btn-add-tax">
+          <i data-lucide="plus"></i> Add Tax / Charge
+        </button>
+      </div>
     </div>
     <div id="settings-taxes-table"></div>
   `;
@@ -250,7 +253,12 @@ export async function renderTaxesPane(target) {
       columns: [
         { label: 'Name', key: 'name', render: (v) => `<strong>${v}</strong>` },
         { label: 'Type', key: 'tax_type', render: (t) => `<span class="badge">${(t || 'tax').toUpperCase()}</span>` },
-        { label: 'Rate (%)', key: 'rate', render: (r) => `${Number(r).toFixed(2)}%` },
+        { label: 'Rate', key: 'rate', render: (r, row) => (row.amount_type === 'fixed' ? Number(r).toFixed(2) : `${Number(r).toFixed(2)}%`) },
+        {
+          label: 'Applied',
+          key: 'apply_mode',
+          render: (m, row) => (row.tax_type === 'charge' ? (m === 'manual' ? 'Cashier chooses' : 'Automatically') : '-'),
+        },
         {
           label: 'Receipt Mode',
           key: 'application_mode',
@@ -274,6 +282,8 @@ export async function renderTaxesPane(target) {
   }
 
   target.querySelector('#btn-add-tax').onclick = () => openTaxModal(null, loadTaxes);
+  target.querySelector('#btn-charge-settings').onclick = () => openChargeSettings();
+  window.lucide?.createIcons({ root: target });
   await loadTaxes();
 }
 
@@ -296,9 +306,36 @@ function openTaxModal(item, onSaved) {
             </select>
           </div>
           <div class="form-group grow">
-            <label>Percentage Rate (%)</label>
+            <label id="lbl-rate">Percentage Rate (%)</label>
             <input type="number" step="0.01" name="rate" required value="${item?.rate ?? 16}" />
           </div>
+        </div>
+        <div id="charge-options" class="${item?.tax_type === 'charge' ? '' : 'hidden'}" style="border:1px solid var(--border); border-radius:8px; padding:12px; margin-bottom:12px;">
+          <div style="font-size:0.78rem; font-weight:600; color:var(--text-muted); margin-bottom:8px;">HOW THIS CHARGE WORKS AT THE POS</div>
+          <div class="form-row row">
+            <div class="form-group grow">
+              <label>Charge is</label>
+              <select name="amount_type">
+                <option value="percent" ${item?.amount_type !== 'fixed' ? 'selected' : ''}>A percentage of the sale</option>
+                <option value="fixed" ${item?.amount_type === 'fixed' ? 'selected' : ''}>A fixed amount per sale</option>
+              </select>
+            </div>
+            <div class="form-group grow">
+              <label>Applied</label>
+              <select name="apply_mode">
+                <option value="auto" ${item?.apply_mode !== 'manual' ? 'selected' : ''}>Automatically on every sale</option>
+                <option value="manual" ${item?.apply_mode === 'manual' ? 'selected' : ''}>Cashier chooses per sale</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group" id="grp-basis">
+            <label>Percentage worked out on</label>
+            <select name="calc_basis">
+              <option value="before_tax" ${item?.calc_basis !== 'after_tax' ? 'selected' : ''}>Sub total less discounts (before tax)</option>
+              <option value="after_tax" ${item?.calc_basis === 'after_tax' ? 'selected' : ''}>Sub total less discounts plus tax (after tax)</option>
+            </select>
+          </div>
+          <label class="check-row"><input type="checkbox" name="taxable" ${item?.taxable ? 'checked' : ''} /> This charge is taxable (carries the sale's tax rate)</label>
         </div>
         <div class="form-group">
           <label>Calculation Option</label>
@@ -329,17 +366,42 @@ function openTaxModal(item, onSaved) {
         application_mode: fd.application_mode,
         is_active: fd.is_active === 'on',
       };
+      // charge behaviour is only sent for charges, so taxes keep saving even before the charges database update is run
+      if (fd.tax_type === 'charge') {
+        Object.assign(payload, {
+          amount_type: fd.amount_type === 'fixed' ? 'fixed' : 'percent',
+          apply_mode: fd.apply_mode === 'manual' ? 'manual' : 'auto',
+          calc_basis: fd.calc_basis === 'after_tax' ? 'after_tax' : 'before_tax',
+          taxable: fd.taxable === 'on',
+        });
+      }
       const { error } = isEdit
         ? await supabase.from('store_taxes').update(payload).eq('id', item.id)
         : await supabase.from('store_taxes').insert([payload]);
 
-      if (error) Toast.error(error.message);
+      if (error) Toast.error(/column|schema cache/i.test(error.message) ? 'Charges need the database update first (supabase/migrations/20261218_charges.sql).' : error.message);
       else {
         Toast.success('Tax configuration saved.');
         await onSaved();
       }
     },
   });
+
+  // charge-only options follow the Category choice
+  setTimeout(() => {
+    const form = document.getElementById('form-tax-save');
+    if (!form) return;
+    const sync = () => {
+      const isCharge = form.tax_type.value === 'charge';
+      form.querySelector('#charge-options').classList.toggle('hidden', !isCharge);
+      const fixed = form.amount_type.value === 'fixed';
+      form.querySelector('#grp-basis').classList.toggle('hidden', fixed);
+      form.querySelector('#lbl-rate').textContent = isCharge && fixed ? 'Amount' : 'Percentage Rate (%)';
+    };
+    form.tax_type.addEventListener('change', sync);
+    form.amount_type.addEventListener('change', sync);
+    sync();
+  }, 50);
 
   if (isEdit) {
     setTimeout(() => {
@@ -794,4 +856,43 @@ export async function renderEmailNotificationsPane(target, settingsRow) {
     if (error) Toast.error(error.message);
     else Toast.success('Email notification rules saved.');
   };
+}
+
+// =========================================================================
+// Charge settings: how charges behave across the whole business (small gear on the charges screens)
+// =========================================================================
+export async function openChargeSettings() {
+  const shopId = globalState.activeShopId;
+  let st = {};
+  const { data } = await supabase.from('charge_settings').select('settings').eq('shop_id', shopId).maybeSingle();
+  if (data?.settings) st = data.settings;
+  Modal.open({
+    title: 'Charge settings',
+    content: `
+      <form id="form-charge-settings">
+        <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:12px;">These apply to every charge. How each charge is worked out is set on the charge itself (Settings &gt; Taxes / charges).</p>
+        <div class="form-group">
+          <label class="check-row"><input type="checkbox" name="manual_default_on" ${st.manual_default_on ? 'checked' : ''} /> "Cashier chooses" charges start ticked on a new sale</label>
+        </div>
+        <div class="form-group">
+          <label class="check-row"><input type="checkbox" name="round_whole" ${st.round_whole ? 'checked' : ''} /> Round each charge to a whole number</label>
+        </div>
+        <div class="form-group">
+          <label>Only charge when the sale (after discounts) is at least</label>
+          <input type="number" step="0.01" min="0" name="min_subtotal" value="${Number(st.min_subtotal) || 0}" />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Save</button>
+      </form>`,
+    onSubmit: async (fd) => {
+      const settings = {
+        manual_default_on: fd.manual_default_on === 'on',
+        round_whole: fd.round_whole === 'on',
+        min_subtotal: Math.max(0, parseFloat(fd.min_subtotal) || 0),
+      };
+      const { error } = await supabase.from('charge_settings')
+        .upsert({ shop_id: shopId, settings, updated_at: new Date().toISOString() }, { onConflict: 'shop_id' });
+      if (error) { Toast.error(/relation|schema cache/i.test(error.message) ? 'Run the charges database update first (supabase/migrations/20261218_charges.sql).' : error.message); return false; }
+      Toast.success('Charge settings saved.');
+    },
+  });
 }

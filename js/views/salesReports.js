@@ -18,6 +18,7 @@ import { reportPie, groupSum } from '../components/SimplePie.js';
 import { mountReportFilters } from '../components/ReportFilters.js';
 import { setStats, emptyCardHtml, money2, int } from '../components/ReportStats.js';
 import { esc, ymd } from '../components/format.js';
+import { openChargeSettings } from './settings/systemModules.js';
 import { scoped, NIL_UUID } from '../tenant.js';
 import { startOfDayISO, endOfDayISO } from '../components/DateRangeFilter.js';
 
@@ -160,7 +161,10 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
   /** No rows: the "No data to display" card in place of the pie and table. */
   function empty(chartTarget, target) {
     chartTarget.innerHTML = '';
-    toolsBar.classList.add('hidden');
+    // the charges gear stays so charges can still be set up when there is nothing to report yet
+    const gear = toolsBar.querySelector('#btn-charge-settings');
+    toolsBar.classList.toggle('hidden', !gear);
+    toolsBar.querySelector('.st-kebab-wrap')?.classList.toggle('hidden', !!gear);
     target.innerHTML = emptyCardHtml();
     currentReportData = [];
   }
@@ -185,6 +189,8 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
     chartArea.innerHTML = '';
     statsArea.innerHTML = '';
     toolsBar.classList.remove('hidden');
+    toolsBar.querySelector('.st-kebab-wrap')?.classList.remove('hidden');
+    toolsBar.querySelector('#btn-charge-settings')?.remove();
     tableArea.innerHTML = loadingState('Loading report…');
 
     const RENDERERS = {
@@ -258,6 +264,16 @@ export async function mount(container, activeTab = 'sales-summary', queryParams 
 
   // Charges added to receipts. Receipts keep the amount in a charge column when the shop uses charges.
   async function renderStoreChargesReport(target, chartTarget) {
+    // small gear: how charges behave in this business (also in Settings > Taxes / charges)
+    if (!toolsBar.querySelector('#btn-charge-settings')) {
+      const g = document.createElement('button');
+      g.type = 'button'; g.id = 'btn-charge-settings'; g.className = 'btn btn-outline btn-sm';
+      g.title = 'Charge settings'; g.setAttribute('aria-label', 'Charge settings');
+      g.innerHTML = '<i data-lucide="settings"></i>';
+      g.onclick = () => openChargeSettings();
+      toolsBar.prepend(g);
+      window.lucide?.createIcons({ root: toolsBar });
+    }
     const query = applyBaseOrderFilters(supabase.from('orders').select('*').eq('is_deleted', false).in('order_status', ['completed', 'refunded']));
     const { data, error } = await query;
     if (error) { target.innerHTML = errorState(`${error.message}`); return; }

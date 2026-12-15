@@ -111,6 +111,13 @@ function buildParts(p: {
   totals.push({ l: 'Subtotal', r: money(order.subtotal) });
   if (Number(order.discount_amount)) totals.push({ l: 'Discount', r: `-${money(order.discount_amount)}` });
   if (showTax) totals.push({ l: 'Tax', r: money(order.tax_amount) });
+  {
+    let cd = order.charge_details as unknown;
+    if (typeof cd === 'string') { try { cd = JSON.parse(cd); } catch (_e) { cd = null; } }
+    const rows = Array.isArray(cd) ? (cd as Row[]).filter((x) => Number(x.amount) > 0) : [];
+    if (rows.length) rows.forEach((x) => totals.push({ l: clean(x.name) || 'Charges', r: money(x.amount) }));
+    else if (Number(order.charge_amount) > 0) totals.push({ l: 'Charges', r: money(order.charge_amount) });
+  }
   const counts: { l: string; r: string }[] = [];
   if (d.total_products) counts.push({ l: 'Total products', r: String(items.length) });
   if (d.total_quantity) counts.push({ l: 'Total quantity', r: String(items.reduce((s, i) => s + Number(i.quantity || 0), 0)) });
