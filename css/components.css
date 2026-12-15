@@ -2372,3 +2372,50 @@ input:focus, select:focus, textarea:focus {
   #cat-table .lp-table td:nth-child(2), #cat-table .lp-table td:nth-child(3) { white-space: normal; }
   #cat-table .lp-edit-col { position: sticky; right: 0; background: var(--bg-card); box-shadow: -8px 0 8px -8px rgba(0,0,0,.18); }
 }
+
+/* ==========================================================================
+   Customers + Loyalty pages
+   ========================================================================== */
+.lp-page--wide { max-width: none; }
+.lp-page--wide .table-wrap { overflow-x: auto; }
+.lp-table--plain td { height: 58px; vertical-align: middle; line-height: 1.35; }
+.lp-table--plain td.cu-contacts { padding-top: 8px; padding-bottom: 8px; }
+.lp-table--plain td .qs-switch { vertical-align: middle; }
+
+/* column chooser */
+.lp-cols-wrap { position: relative; display: inline-flex; }
+.lp-cols {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 40;
+  width: 232px; max-height: 248px; overflow-y: auto; padding: 8px 0;
+  background: var(--bg-card); border-radius: 4px; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.28);
+}
+.lp-cols .lp-cols-row { display: flex; align-items: center; gap: 16px; margin: 0; padding: 10px 18px; font-size: 0.9375rem; font-weight: 400; line-height: 1.2; text-transform: none; letter-spacing: 0; color: var(--text-main); cursor: pointer; }
+.lp-cols .lp-cols-row span { font-size: inherit; font-weight: inherit; }
+.lp-cols-row:hover { background: var(--bg-hover); }
+.lp-cols-row input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--primary); }
+
+/* loyalty welcome card */
+.lp-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 64px 24px 72px; }
+.lp-empty-disc { width: 120px; height: 120px; display: grid; place-items: center; border-radius: 50%; background: var(--bg-canvas); color: var(--text-subtle); }
+.lp-empty-disc svg { width: 64px; height: 64px; stroke-width: 1.5; }
+.lp-empty h3 { margin: 22px 0 6px; font-size: 1.0625rem; font-weight: 500; color: var(--text-secondary); }
+.lp-empty p { max-width: 600px; margin: 0; color: var(--text-muted); font-size: 1rem; line-height: 1.6; }
+.lp-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 18px; }
+
+/* a field with an (i) bubble at its right end */
+.lp-mf-tip { position: relative; }
+.lp-mf-tip .mf input { padding-right: 32px; }
+.lp-mf-tip > .lp-tip { position: absolute; right: 0; bottom: 6px; }
+.lp-mf-tip > .lp-tip::after { left: auto; right: -8px; }
+.lp-page .mf + .lp-mf-tip, .lp-page .lp-mf-tip + .mf, .lp-page .lp-mf-tip + .lp-mf-tip { margin-top: 24px; }
+
+@media (max-width: 640px) {
+  .lp-page--wide .st-card { padding-left: 0; padding-right: 0; }
+  .lp-page--wide .st-toolbar { padding-left: 18px; padding-right: 18px; }
+  .lp-page--wide .lp-table { width: 100%; min-width: 680px; margin: 0; }
+  .lp-page--wide .lp-table th, .lp-page--wide .lp-table td { white-space: nowrap; }
+  .lp-page--wide .lp-table th:first-child, .lp-page--wide .lp-table td:first-child { padding-left: 18px; }
+  .lp-page--wide .lp-table th:last-child, .lp-page--wide .lp-table td:last-child { padding-right: 18px; }
+  .lp-empty { padding: 40px 18px 48px; }
+  .lp-cols { right: -40px; }
+}
