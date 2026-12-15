@@ -7,6 +7,7 @@ import { Toast } from '../components/Toast.js';
 import { Modal } from '../components/Modal.js';
 import { scoped } from '../tenant.js';
 import { reportPie, groupSum } from '../components/SimplePie.js';
+import { setStats, money2, int } from '../components/ReportStats.js';
 import { listToolbar, pager, esc, qtyFmt, dayStartISO, dayEndISO } from '../components/DocPage.js';
 
 export async function mount(container, _tab, _query, cleanHash) {   // the router passes (container, tab, query, route hash)
@@ -37,6 +38,7 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
       <div class="tabs-actions" id="report-actions"></div>
     </div>
 
+    <div id="inventory-stats"></div>
     <div id="inventory-pie"></div>
 
     <div class="chart-box table-card">
@@ -87,6 +89,8 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
   });
 
   const pie = (title, items) => reportPie(document.getElementById('inventory-pie'), title, items);
+  const stats = (items) => setStats(document.getElementById('inventory-stats'), items);
+  const total = (rows, fn) => (rows || []).reduce((t, r) => t + (Number(fn(r)) || 0), 0);
 
   async function loadActiveReportTab() {
     const tableArea = document.getElementById('inventory-report-table-content');
@@ -94,6 +98,7 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
 
     tableArea.innerHTML = loadingState('Loading report…');
     document.getElementById('inventory-pie').innerHTML = '';
+    stats([]);
     renderActions();
     document.getElementById('inventory-kpis')?.classList.toggle('hidden', !['valuation', 'summary'].includes(activeTab));
 
@@ -288,6 +293,11 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
       });
 
     pie('Estimated reorder cost by supplier', groupSum(reorderData, (r) => r.supplier, (r) => r.est_reorder_cost));
+    stats([
+      { label: 'Items to reorder', value: int(reorderData.length), tone: 'orange' },
+      { label: 'Suggested reorder quantity', value: int(total(reorderData, (r) => r.suggested_reorder)), tone: 'slate' },
+      { label: 'Estimated reorder cost', value: money2(total(reorderData, (r) => r.est_reorder_cost)), tone: 'pink' },
+    ]);
 
     renderDataTable({
       targetId: 'inventory-report-table-content',
@@ -362,6 +372,11 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
       const pName = new Map((prods || []).map((p) => [p.id, p.name]));
       const uName = new Map((users || []).map((u) => [u.id, u.full_name]));
 
+      stats([
+        { label: 'Total movements', value: int(count ?? (rows || []).length), tone: 'slate' },
+        { label: 'Products on this page', value: int(pIds.length), tone: 'green' },
+        { label: 'Movement types on this page', value: int(new Set((rows || []).map((r) => r.transaction_type)).size), tone: 'pink' },
+      ]);
       pie('Movements by type (this page)', groupSum(rows, (r) => MOVE_TYPES[r.transaction_type] || LEGACY[r.transaction_type] || r.transaction_type || 'Other', () => 1));
 
       renderDataTable({
@@ -418,6 +433,12 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
         return { product_name: p.name, stock_as_of: data ? Number(data.balance_after || 0) : 0, has_history: !!data };
       }));
 
+      const withHistory = results.filter((r) => r.has_history);
+      stats([
+        { label: 'Products with history', value: int(withHistory.length), tone: 'green' },
+        { label: 'Total stock on hand', value: int(total(withHistory, (r) => r.stock_as_of)), tone: 'slate' },
+        { label: 'Products without history', value: int(results.length - withHistory.length), tone: 'orange' },
+      ]);
       pie('Stock on hand by product', results.filter((r) => r.has_history).map((r) => ({ label: r.product_name, value: r.stock_as_of })));
 
       renderDataTable({
@@ -473,6 +494,11 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
       const { data: settlements, error } = await query;
       if (error) { tableEl.innerHTML = errorState(error.message); return; }
 
+      stats([
+        { label: 'Total settlements', value: int((settlements || []).length), tone: 'green' },
+        { label: 'Total amount paid', value: money2(total(settlements, (r) => r.amount_paid)), tone: 'slate' },
+        { label: 'Suppliers', value: int(new Set((settlements || []).map((r) => r.suppliers?.name)).size), tone: 'pink' },
+      ]);
       pie('Amount paid by supplier', groupSum(settlements, (r) => r.suppliers?.name || 'Supplier', (r) => r.amount_paid));
 
       renderDataTable({
@@ -509,6 +535,11 @@ export async function mount(container, _tab, _query, cleanHash) {   // the route
     today.setHours(0, 0, 0, 0);
 
     const daysLeftOf = (b) => Math.ceil((new Date(b.expiry_date) - today) / 86400000);
+    stats([
+      { label: 'Total batches', value: int((batches || []).length), tone: 'slate' },
+      { label: 'Expired', value: int((batches || []).filter((b) => daysLeftOf(b) < 0).length), tone: 'pink' },
+      { label: 'Expiring within 7 days', value: int((batches || []).filter((b) => { const d = daysLeftOf(b); return d >= 0 && d <= 7; }).length), tone: 'orange' },
+    ]);
     pie('Batches by expiry status', groupSum(batches, (b) => { const d = daysLeftOf(b); return d < 0 ? 'Expired' : d <= 7 ? 'Expiring within 7 days' : 'In date'; }, () => 1));
 
     renderDataTable({

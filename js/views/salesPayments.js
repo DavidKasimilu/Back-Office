@@ -7,6 +7,7 @@ import { startOfDayISO, endOfDayISO } from '../components/DateRangeFilter.js';
 import { mountReportFilters } from '../components/ReportFilters.js';
 import { mountFilterSelect } from '../components/FilterSelect.js';
 import { mountChart, fmt2 } from '../components/DashCharts.js';
+import { setStats, money2, int } from '../components/ReportStats.js';
 import { renderPie } from '../components/SimplePie.js';
 import { Exporter } from '../components/Exporter.js';
 import { errorState } from '../components/States.js';
@@ -34,6 +35,7 @@ export async function mountSalesPayments(container) {
 
   container.innerHTML = `
     <div data-filters></div>
+    <div data-stats></div>
     <div class="sbp-grid">
       <section class="dash-card sbp-top" aria-label="Payment totals">
         <div class="rt-pop-wrap sbp-export">
@@ -96,6 +98,13 @@ export async function mountSalesPayments(container) {
       ...refunds.map((r) => ({ name: `${r.name} refund`, value: r.refund })),
       ...methods.map((r) => ({ name: r.name, value: r.paid, method: true })),
     ];
+    const refundTotal = methods.reduce((t, r) => t + r.refund, 0);
+    setStats(q('[data-stats]'), [
+      { label: 'Total payments', value: money2(total), tone: 'slate' },
+      { label: 'Total refunds', value: money2(refundTotal), tone: 'orange' },
+      { label: 'Net payments', value: money2(total - refundTotal), tone: 'green' },
+      { label: 'Payment types', value: int(methods.length), tone: 'pink' },
+    ]);
     q('[data-list]').innerHTML = list.map((r) => `<div class="sbp-row"><span>${esc(r.name)}</span><strong>${m2(r.value)}</strong></div>`).join('');
     paintChart();
   }

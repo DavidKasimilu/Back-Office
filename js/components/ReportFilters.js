@@ -11,16 +11,17 @@ import { mountDateRangeFilter } from './DateRangeFilter.js';
 import { mountTimeFilter } from './TimeFilter.js';
 import { mountFilterSelect } from './FilterSelect.js';
 
-export function mountReportFilters(host, { from, to, customers = [], cashiers = [], categories = null, showCustomer = true, onChange } = {}) {
-  const st = { from, to, win: { from: 0, to: 23 }, customerId: 'ALL', cashierId: 'ALL', categoryId: 'ALL' };
-  const cols = 3 + (showCustomer ? 1 : 0) + (categories ? 1 : 0);
+export function mountReportFilters(host, { from, to, customers = [], cashiers = [], categories = null, showCustomer = true, showCashier = true, statuses = null, onChange } = {}) {
+  const st = { from, to, win: { from: 0, to: 23 }, customerId: 'ALL', cashierId: 'ALL', categoryId: 'ALL', status: 'ALL' };
+  const cols = 2 + (showCustomer ? 1 : 0) + (showCashier ? 1 : 0) + (categories ? 1 : 0) + (statuses ? 1 : 0);
   host.innerHTML = `
     <div class="dash-card rcpt-filters" style="--cols:${cols}">
       <div class="rf-field" data-range></div>
       <div class="rf-field" data-time></div>
       ${showCustomer ? '<div class="rf-field" data-customer></div>' : ''}
-      <div class="rf-field" data-cashier></div>
+      ${showCashier ? '<div class="rf-field" data-cashier></div>' : ''}
       ${categories ? '<div class="rf-field" data-category></div>' : ''}
+      ${statuses ? '<div class="rf-field" data-status></div>' : ''}
     </div>`;
   const q = (s) => host.querySelector(s);
   const fire = (kind) => onChange?.({ ...st, win: { ...st.win } }, kind);
@@ -37,10 +38,14 @@ export function mountReportFilters(host, { from, to, customers = [], cashiers = 
     onChange: (v) => { st.customerId = v; fire('server'); },
   }) : null;
   const cashierOptions = (list) => [{ value: 'ALL', label: 'All cashiers' }, ...list.map((c) => ({ value: c.id, label: c.name }))];
-  const cash = mountFilterSelect(q('[data-cashier]'), {
+  const cash = showCashier ? mountFilterSelect(q('[data-cashier]'), {
     options: cashierOptions(cashiers), value: 'ALL', search: 'Search cashiers', label: 'Cashier',
     onChange: (v) => { st.cashierId = v; fire('server'); },
-  });
+  }) : null;
+  const stat = statuses ? mountFilterSelect(q('[data-status]'), {
+    options: [{ value: 'ALL', label: 'All status' }, ...statuses], value: 'ALL', label: 'Status',
+    onChange: (v) => { st.status = v; fire('local'); },
+  }) : null;
   const cat = categories ? mountFilterSelect(q('[data-category]'), {
     options: [{ value: 'ALL', label: 'All categories' }, ...categories.map((c) => ({ value: c.id, label: c.name }))],
     value: 'ALL', search: 'Search categories', label: 'Category',
@@ -49,7 +54,7 @@ export function mountReportFilters(host, { from, to, customers = [], cashiers = 
 
   return {
     state: () => ({ ...st, win: { ...st.win } }),
-    setCashiers: (list) => cash.setOptions(cashierOptions(list)),
-    destroy() { range.destroy(); time.destroy(); [cust, cash, cat].forEach((c) => c?.destroy()); },
+    setCashiers: (list) => cash?.setOptions(cashierOptions(list)),
+    destroy() { range.destroy(); time.destroy(); [cust, cash, cat, stat].forEach((c) => c?.destroy()); },
   };
 }

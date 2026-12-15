@@ -2419,3 +2419,9 @@ input:focus, select:focus, textarea:focus {
   .lp-empty { padding: 40px 18px 48px; }
   .lp-cols { right: -40px; }
 }
+
+/* report pages: export / action row inside the table card */
+.rpt-tools { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); padding: var(--space-3) var(--space-4) 0; }
+.rpt-tools.hidden { display: none; }
+.rpt-tools:not(:has(#sales-action-container:not(:empty))) #sales-action-container { display: none; }
+#sales-table-card:has(.rc-empty) { box-shadow: var(--card-shadow); }
