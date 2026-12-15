@@ -2359,3 +2359,16 @@ input:focus, select:focus, textarea:focus {
   .lp-table--rich td { height: 84px; }
   .lp-name { gap: 12px; }
 }
+
+/* Categories on a phone: keep the columns readable and let the table scroll sideways */
+@media (max-width: 640px) {
+  #cat-table { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  #cat-table .lp-table { width: 100%; min-width: 620px; margin: 0; }
+  #cat-table .lp-table td:nth-child(2), #cat-table .lp-table th:nth-child(2) { min-width: 240px; }
+  #cat-table .lp-table td:nth-child(3), #cat-table .lp-table th:nth-child(3) { min-width: 200px; }
+  #cat-table .lp-name-text { min-width: 110px; max-width: 150px; overflow-wrap: break-word; word-break: normal; white-space: normal; }
+  #cat-table .lp-table th:nth-child(2) { padding-left: 14px; }
+  #cat-table .lp-table th, #cat-table .lp-table td { white-space: nowrap; }
+  #cat-table .lp-table td:nth-child(2), #cat-table .lp-table td:nth-child(3) { white-space: normal; }
+  #cat-table .lp-edit-col { position: sticky; right: 0; background: var(--bg-card); box-shadow: -8px 0 8px -8px rgba(0,0,0,.18); }
+}
