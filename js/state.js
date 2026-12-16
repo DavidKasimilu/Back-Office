@@ -228,6 +228,14 @@ export const globalState = {
     this.notify();
   },
 
+  // Replaces all switches (used when the shop changes) instead of merging into the previous shop's
+  replaceFeatures(next = {}) {
+    this.features = { ...DEFAULT_FEATURES, ...next };
+    try { localStorage.setItem('quicksell_features', JSON.stringify(this.features)); } catch (e) { /* storage unavailable */ }
+    this.notifyKey('features', this.features);
+    this.notify();
+  },
+
   loadStoredFeatures() {
     try {
       const saved = localStorage.getItem('quicksell_features');

@@ -108,10 +108,9 @@ export async function mount(container, _tab, queryParams = null) {
   async function loadSettingsRow() {
     if (!globalState.activeShopId) return;
     const { data } = await supabase.from('store_settings').select('*').eq('shop_id', globalState.activeShopId).maybeSingle();
-    if (data) {
-      settingsRow = data;
-      if (data.features) globalState.updateFeatures(data.features);
-    }
+    // this shop's own switches replace whatever the previous shop left in memory
+    settingsRow = data || null;
+    globalState.replaceFeatures(data?.features || {});
   }
 
   const menuKey = () => PARENT[section] || section;
@@ -212,7 +211,7 @@ export async function mount(container, _tab, queryParams = null) {
         renderSubscriptions(pane, c, settingsRow);
         const extra = main.querySelector('#st-extra');
         extra.innerHTML = '<div class="st-card" id="st-pm"></div>';
-        renderPaymentMethod(extra.querySelector('#st-pm'), c);
+        renderPaymentMethod(extra.querySelector("#st-pm"));
         break;
       }
       case 'appearance': renderAppearancePane(pane); break;

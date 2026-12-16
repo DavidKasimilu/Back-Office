@@ -2,6 +2,7 @@ import { supabase } from '../../supabaseClient.js';
 import { globalState } from '../../state.js';
 import { Modal } from '../../components/Modal.js';
 import { Toast } from '../../components/Toast.js';
+import { confirmDialog } from '../../components/Confirm.js';
 
 // =========================================================================
 // Settings pages made of rows: [icon] title + description ........ [switch] or [Manage] button
@@ -136,7 +137,7 @@ export function renderBusinessSettings(target, ctx) {
       button: { label: 'Set up', section: 'design-receipt' } },
     { type: 'action', icon: 'qr-code', title: 'Print QR code in receipt', desc: 'Add a QR code to printed receipts.',
       button: { label: 'Set up', section: 'qr-receipt' } },
-    { type: 'action', icon: 'cog', title: 'Software setup', desc: 'Download and set up the POS software.',
+    { type: 'action', icon: 'cog', title: 'Software setup', desc: 'POS preferences for this shop: auto-print, sounds, PIN per sale and low-stock default.',
       button: { label: 'Set up', section: 'software-setup' } },
     { type: 'toggle', key: 'email_notifications', icon: 'bell', title: 'Email notification settings',
       desc: 'Receive alerts for events like daily sales summary, user login/log out.',
@@ -163,7 +164,7 @@ async function renderSimpleCrud(target, ctx, cfg) {
     list.innerHTML = '<div class="st-empty">Loading...</div>';
     const { data, error } = await supabase.from(cfg.table).select('*').eq('shop_id', globalState.activeShopId).order('created_at');
     if (error) {
-      list.innerHTML = `<div class="st-empty text-danger">${esc(error.message)}<br>Run the 20261130 migration in Supabase first.</div>`;
+      list.innerHTML = `<div class="st-empty text-danger">${esc(error.message)}<br>Run supabase/migrations/20261219_settings_foundation.sql in Supabase first.</div>`;
       return;
     }
     if (!data.length) { list.innerHTML = `<div class="st-empty">${esc(cfg.emptyText)}</div>`; return; }
@@ -179,7 +180,7 @@ async function renderSimpleCrud(target, ctx, cfg) {
     list.querySelectorAll('[data-edit]').forEach((b) => { b.onclick = () => openForm(data.find((r) => r.id === b.dataset.edit)); });
     list.querySelectorAll('[data-del]').forEach((b) => {
       b.onclick = async () => {
-        if (!window.confirm('Delete this item?')) return;
+        if (!(await confirmDialog({ title: 'Delete?', message: 'Delete this item?', confirmLabel: 'Delete', danger: true }))) return;
         const { error: delErr } = await supabase.from(cfg.table).delete().eq('id', b.dataset.del);
         if (delErr) return Toast.error(delErr.message);
         Toast.success('Deleted.');
@@ -307,46 +308,41 @@ export function renderEmbeddedBarcodes(target, ctx) {
 // Billing & subscriptions (screen title: Subscriptions)
 // ---------------------------------------------------------------------------
 export function renderSubscriptions(target, ctx, settingsRow) {
-  const expiry = settingsRow?.subscription_expires_at || settingsRow?.subscription_end_date || settingsRow?.trial_ends_at;
-  const expiryText = expiry ? new Date(expiry).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set';
+  const r = settingsRow || {};
+  const fmt = (d) => (d ? new Date(d).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
+  const hasPlan = !!r.subscription_plan;
 
   target.innerHTML = `
     <div class="st-card-head">
       <h2 class="st-card-title">Subscriptions</h2>
       <button type="button" class="st-link-btn quiet" id="btn-sub-more">More</button>
     </div>
+    ${hasPlan ? `
     <div class="st-row st-row--plan">
       <div class="st-row-icon"><i data-lucide="tablet-smartphone"></i></div>
       <div class="st-row-body">
-        <div class="st-row-title">Terminals</div>
-        <div class="st-row-desc">Manage employees, create users, manage access rights, login alerts and sales by employee. Manage inventory, create purchase orders, goods received notes, view inventory history reports and more.</div>
+        <div class="st-row-title">${esc(r.subscription_plan)}${r.subscription_status ? ` <span class="badge badge-teal">${esc(String(r.subscription_status).toUpperCase())}</span>` : ''}</div>
+        <div class="st-row-desc">Billing period: ${esc(r.subscription_period || '-')}</div>
       </div>
       <div class="st-row-body st-row-ink">
-        Subscription expiration date:<br>${esc(expiryText)}
+        Subscription expiration date:<br>${esc(fmt(r.subscription_expires_at))}
       </div>
-    </div>
+    </div>` : `
+    <div class="st-empty" style="padding:28px 24px;">
+      <strong>No subscription yet</strong><br>
+      <span style="color:var(--text-muted);">Your plan, price and expiry date will show here once your subscription is set up.</span>
+    </div>`}
     <div style="height:12px;"></div>`;
   target.querySelector('#btn-sub-more').onclick = () => ctx.go('billing-plans');
   if (window.lucide) window.lucide.createIcons({ root: target });
 }
 
-export function renderPaymentMethod(target, ctx) {
+export function renderPaymentMethod(target) {
   target.innerHTML = `
     <h2 class="st-card-title">Payment method</h2>
-    <div class="st-row st-row--tight">
-      <div class="st-row-icon"><i data-lucide="credit-card"></i></div>
-      <div class="st-row-body"><div class="st-row-title">No card currently on file</div></div>
-      <button type="button" class="st-link-btn" id="btn-add-pm">Add payment method</button>
-    </div>
-    <hr class="st-rule" />
-    <div class="st-row st-row--tight">
-      <div class="st-row-icon"></div>
-      <div class="st-row-body st-row-ink">Edit your business name, add a billing contact or other information you want to include on your invoices.</div>
-      <button type="button" class="st-link-btn" id="btn-add-bd">Add billing details</button>
+    <div class="st-empty" style="padding:24px;">
+      <strong>No payment method on file</strong><br>
+      <span style="color:var(--text-muted);">Card and billing details can be added here once billing is enabled for your account.</span>
     </div>
     <div style="height:12px;"></div>`;
-  const soon = () => Toast.info('Card payments are not connected yet. Contact billing to arrange payment.');
-  target.querySelector('#btn-add-pm').onclick = soon;
-  target.querySelector('#btn-add-bd').onclick = soon;
-  if (window.lucide) window.lucide.createIcons({ root: target });
 }

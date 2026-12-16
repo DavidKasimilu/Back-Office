@@ -7,6 +7,9 @@ import { renderDataTable } from '../../components/DataTable.js';
 import { Toast } from '../../components/Toast.js';
 import { scoped } from '../../tenant.js';
 
+const esc = (v) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 // =========================================================================
 // 1. DESIGN RECEIPT: moved to receiptDesign.js (logos, settings groups, live printed / e-receipt preview)
 // =========================================================================
@@ -29,6 +32,7 @@ export async function renderQrReceiptPane(target, settingsRow) {
     <div class="settings-pane-header">
       <h2>Print QR code in receipt</h2>
     </div>
+    <div class="notice-bar" style="margin:16px 24px 0;"><i data-lucide="info"></i><span>These settings are saved for the shop. Receipts will print the QR code in a coming update.</span></div>
     <div style="display:flex; gap:24px; padding:24px; flex-wrap:wrap;">
       <form id="form-qr-receipt" style="flex:1; min-width:300px; max-width:500px;">
         <div class="form-group">
@@ -49,13 +53,13 @@ export async function renderQrReceiptPane(target, settingsRow) {
 
         <div class="form-group">
           <label>Custom URL (if selected above)</label>
-          <input type="text" name="custom_url" value="${qrCfg.custom_url || ''}" placeholder="https://yourstore.co.ke/verify" />
+          <input type="text" name="custom_url" value="${esc(qrCfg.custom_url || '')}" placeholder="https://yourstore.co.ke/verify" />
         </div>
 
         <div class="form-row row">
           <div class="form-group" style="flex:2;">
             <label>Caption Below QR Code</label>
-            <input type="text" name="label_text" value="${qrCfg.label_text || ''}" placeholder="Scan to verify receipt" />
+            <input type="text" name="label_text" value="${esc(qrCfg.label_text || '')}" placeholder="Scan to verify receipt" />
           </div>
           <div class="form-group grow">
             <label>QR Size (px)</label>
@@ -75,7 +79,7 @@ export async function renderQrReceiptPane(target, settingsRow) {
         <div style="width:120px; height:120px; margin:0 auto 10px; border:2px solid var(--paper-ink); display:flex; align-items:center; justify-content:center; background:var(--paper);">
           <i data-lucide="qr-code" style="width:84px; height:84px; color:var(--paper-ink);"></i>
         </div>
-        <div id="qr-prev-caption" style="font-family:monospace; font-size:0.75rem; color:var(--paper-ink);">${qrCfg.label_text || ''}</div>
+        <div id="qr-prev-caption" style="font-family:monospace; font-size:0.75rem; color:var(--paper-ink);">${esc(qrCfg.label_text || '')}</div>
       </div>
     </div>
   `;
@@ -130,9 +134,9 @@ export async function renderPaymentTypesPane(target) {
     renderDataTable({
       targetId: 'settings-payments-table',
       columns: [
-        { label: 'Channel Name', key: 'display_name', render: (v) => `<strong>${v}</strong>` },
-        { label: 'System Key', key: 'method_key', render: (k) => `<code>${k}</code>` },
-        { label: 'Till / Account Number', key: 'account_number', render: (acc) => acc || 'N/A' },
+        { label: 'Channel Name', key: 'display_name', render: (v) => `<strong>${esc(v)}</strong>` },
+        { label: 'System Key', key: 'method_key', render: (k) => `<code>${esc(k)}</code>` },
+        { label: 'Till / Account Number', key: 'account_number', render: (acc) => esc(acc || 'N/A') },
         {
           label: 'Status',
           key: 'is_enabled',
@@ -154,20 +158,20 @@ export async function renderPaymentTypesPane(target) {
 function openPaymentMethodModal(item, onSaved) {
   const isEdit = !!item;
   Modal.open({
-    title: isEdit ? `Edit: ${item.display_name}` : 'Add Payment Type',
+    title: isEdit ? `Edit: ${esc(item.display_name)}` : 'Add Payment Type',
     content: `
       <form id="form-paymethod-save">
         <div class="form-group">
           <label>Payment Channel Display Name</label>
-          <input type="text" name="display_name" required value="${item?.display_name || ''}" placeholder="e.g. Cash, M-PESA Till, PDQ Card" />
+          <input type="text" name="display_name" required value="${esc(item?.display_name || '')}" placeholder="e.g. Cash, M-PESA Till, PDQ Card" />
         </div>
         <div class="form-group">
           <label>Internal System Key</label>
-          <input type="text" name="method_key" required value="${item?.method_key || ''}" placeholder="e.g. cash, mpesa_till, card" />
+          <input type="text" name="method_key" required value="${esc(item?.method_key || '')}" placeholder="e.g. cash, mpesa_till, card" />
         </div>
         <div class="form-group">
           <label>Till / Paybill / Account #</label>
-          <input type="text" name="account_number" value="${item?.account_number || ''}" placeholder="e.g. 522522" />
+          <input type="text" name="account_number" value="${esc(item?.account_number || '')}" placeholder="e.g. 522522" />
         </div>
         <div class="form-group">
           <label class="check-row">
@@ -185,7 +189,7 @@ function openPaymentMethodModal(item, onSaved) {
       const payload = {
         shop_id: globalState.activeShopId,
         display_name: formData.display_name,
-        method_key: formData.method_key,
+        method_key: String(formData.method_key || '').trim().toLowerCase().replace(/[^a-z0-9_]+/g, '_'),
         account_number: formData.account_number || null,
         is_enabled: formData.is_enabled === 'on',
       };
@@ -194,7 +198,7 @@ function openPaymentMethodModal(item, onSaved) {
         ? await supabase.from('store_payment_methods').update(payload).eq('id', item.id)
         : await supabase.from('store_payment_methods').insert([payload]);
 
-      if (error) Toast.error(error.message);
+      if (error) Toast.error(error.code === '23505' ? 'A payment type with that system key already exists.' : error.message);
       else {
         Toast.success(isEdit ? 'Payment method updated.' : 'Payment method added.');
         await onSaved();

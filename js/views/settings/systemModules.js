@@ -7,215 +7,42 @@ import { renderDataTable } from '../../components/DataTable.js';
 import { Toast } from '../../components/Toast.js';
 import { scoped } from '../../tenant.js';
 
-// =========================================================================
-// 1. FEATURES TOGGLES (Matches Screenshots 1 & 2)
-// =========================================================================
-export const FEATURE_DEFINITIONS = [
-  {
-    key: 'open_orders',
-    icon: 'file-text',
-    title: 'Open orders',
-    description: "Save and hold, keep updating multiple orders until they're fully paid.",
-  },
-  {
-    key: 'shift_management',
-    icon: 'clock',
-    title: 'Shift management',
-    description: 'Track employee shift start and end time, cash in and out with a reason.',
-  },
-  {
-    key: 'time_clock',
-    icon: 'timer',
-    title: 'Time clock',
-    description: "Track employees' clock in/out time and calculate their total work hours.",
-  },
-  {
-    key: 'multipayment',
-    icon: 'coins',
-    title: 'Multipayment',
-    description: 'Enable multi payment to accept payments in multiple options.',
-  },
-  {
-    key: 'taxes_charges',
-    icon: 'percent',
-    title: 'Taxes / charges',
-    description: 'Maintain taxes as include, exclude or attach to the receipt total.',
-  },
-  {
-    key: 'order_types',
-    icon: 'shopping-bag',
-    title: 'Order types',
-    description: 'Maintain multiple order types like dining, delivery, take away.',
-  },
-  {
-    key: 'service_areas',
-    icon: 'layout-grid',
-    title: 'Service areas',
-    description: 'Predefined table numbers, room names, or other service options facilitate easier order tracking and delivery.',
-  },
-  {
-    key: 'manage_currency',
-    icon: 'circle-dollar-sign',
-    title: 'Manage currency',
-    description: 'Create and manage multiple currencies, and accept payments for sales in other currencies.',
-  },
-  {
-    key: 'email_notifications',
-    icon: 'bell',
-    title: 'Email notification settings',
-    description: 'Receive alerts for events like daily sales summary, user login/log out.',
-  },
-  {
-    key: 'addon_apps',
-    icon: 'puzzle',
-    title: 'Addon apps',
-    description: "Enable addons as it's necessary to streamline the business processes.",
-  },
-  {
-    key: 'kot_notes',
-    icon: 'file-edit',
-    title: 'KOT notes',
-    description: 'Send orders to the kitchen with more specific details.',
-  },
-  {
-    key: 'credit_note',
-    icon: 'file-minus',
-    title: 'Credit note',
-    description: 'Issued to indicate a return of incorrect or damaged products.',
-  },
-  {
-    key: 'embedded_barcodes',
-    icon: 'barcode',
-    title: 'Embedded barcodes',
-    description: 'Allow to scan barcodes with embedded weight or price.',
-  },
-];
+const esc = (v) =>
+  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export async function renderFeaturesPane(target, settingsRow, onFeaturesUpdated) {
-  const currentFeatures = { ...globalState.features, ...(settingsRow?.features || {}) };
-
-  target.innerHTML = `
-    <div class="settings-pane-header">
-      <h2>Features</h2>
-    </div>
-    <div class="settings-feature-list">
-      ${FEATURE_DEFINITIONS.map((feat) => {
-        const isChecked = !!currentFeatures[feat.key];
-        return `
-          <div class="settings-feature-row" data-feature-row="${feat.key}">
-            <div class="settings-feature-icon">
-              <i data-lucide="${feat.icon}"></i>
-            </div>
-            <div class="settings-feature-info">
-              <div class="settings-feature-title">${feat.title}</div>
-              <div class="settings-feature-desc">${feat.description}</div>
-            </div>
-            <label class="qs-switch" title="Toggle ${feat.title}">
-              <input type="checkbox" data-feature-toggle="${feat.key}" ${isChecked ? 'checked' : ''} />
-              <span class="qs-slider"></span>
-            </label>
-          </div>
-        `;
-      }).join('')}
-    </div>
-  `;
-
-  target.querySelectorAll('[data-feature-toggle]').forEach((input) => {
-    input.addEventListener('change', async (e) => {
-      const key = e.target.dataset.featureToggle;
-      const enabled = e.target.checked;
-      const updatedFeatures = { ...currentFeatures, [key]: enabled };
-      currentFeatures[key] = enabled;
-
-      // Optimistic local state update
-      globalState.updateFeatures(updatedFeatures);
-      if (typeof onFeaturesUpdated === 'function') {
-        onFeaturesUpdated(updatedFeatures);
-      }
-
-      if (!globalState.activeShopId) {
-        Toast.success(`Feature "${key.replace(/_/g, ' ')}" updated locally.`);
-        return;
-      }
-
-      const { error } = await supabase
-        .from('store_settings')
-        .upsert(
-          [
-            {
-              shop_id: globalState.activeShopId,
-              features: updatedFeatures,
-              updated_at: new Date().toISOString(),
-            },
-          ],
-          { onConflict: 'shop_id' }
-        );
-
-      if (error) {
-        Toast.error(`Could not sync setting: ${error.message}`);
-      } else {
-        Toast.success(`${enabled ? 'Enabled' : 'Disabled'} ${FEATURE_DEFINITIONS.find((f) => f.key === key)?.title || key}`);
-      }
-    });
-  });
-}
+// Shown on pages whose saved values the POS does not use yet, so nobody thinks they are already live
+const PENDING_NOTE = (what) =>
+  `<div class="notice-bar" style="margin:0 24px 16px;"><i data-lucide="info"></i><span>${what} The POS app will start using it in a coming update.</span></div>`;
 
 // =========================================================================
 // 2. BILLING & SUBSCRIPTIONS
 // =========================================================================
 export async function renderBillingPane(target, settingsRow) {
-  const plan = (settingsRow?.subscription_plan || 'starter').toUpperCase();
-  const status = (settingsRow?.subscription_status || 'active').toUpperCase();
-  const currency = globalState.preferences.currency || 'KES';
+  const r = settingsRow || {};
+  const fmtDate = (d) => (d ? new Date(d).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
+  const hasPlan = !!r.subscription_plan;
+  const price = r.subscription_price != null
+    ? `${Number(r.subscription_price).toLocaleString(undefined, { minimumFractionDigits: 2 })} ${esc(r.subscription_currency || '')}`.trim()
+    : '-';
 
   target.innerHTML = `
     <div class="settings-pane-header">
-      <h2>Billing & subscriptions</h2>
-      <span class="badge badge-teal">${status}</span>
+      <h2>Billing &amp; subscriptions</h2>
+      ${r.subscription_status ? `<span class="badge badge-teal">${esc(String(r.subscription_status).toUpperCase())}</span>` : ''}
     </div>
-    <div style="padding: 24px;">
-      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:16px; margin-bottom:24px;">
-        <div class="kpi-card" style="border-color: var(--teal-500); background: var(--teal-50);">
-          <div class="kpi-header">
-            <span class="kpi-label">Current Plan</span>
-            <i data-lucide="award" class="text-teal"></i>
-          </div>
-          <div class="kpi-value">${plan}</div>
-          <div class="kpi-meta">Multi-terminal POS & Cloud Backoffice</div>
-        </div>
-
-        <div class="kpi-card">
-          <div class="kpi-header">
-            <span class="kpi-label">Active Modules</span>
-            <i data-lucide="layers" class="text-teal"></i>
-          </div>
-          <div class="kpi-value">${Object.values(globalState.features).filter(Boolean).length} / 13</div>
-          <div class="kpi-meta">Enabled system features</div>
-        </div>
+    ${hasPlan ? `
+    <div style="padding:24px;">
+      <div class="kpi-card" style="max-width:420px;">
+        <div class="kpi-header"><span class="kpi-label">Current plan</span></div>
+        <div class="kpi-value">${esc(r.subscription_plan)}</div>
+        <div class="kpi-meta">Billing period: ${esc(r.subscription_period || '-')}<br>Price: ${price}<br>Started: ${fmtDate(r.subscription_started_at)}<br>Expires: ${fmtDate(r.subscription_expires_at)}</div>
       </div>
-
-      <h3 style="font-size:0.95rem; margin-bottom:12px;">Available Subscription Tiers</h3>
-      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:16px;">
-        <div class="kpi-card">
-          <strong>Starter Shop</strong>
-          <div style="font-size:1.25rem; font-weight:700; margin:8px 0;">Free / 0 ${currency}</div>
-          <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:14px;">1 Store Branch, Basic POS, Sales Summary & Receipt Printing.</p>
-          <button class="btn btn-outline btn-sm" disabled>${plan === 'STARTER' ? 'Current Tier' : 'Select'}</button>
-        </div>
-        <div class="kpi-card" style="border-color: var(--teal-600);">
-          <strong>Pro Retail & Hospitality</strong>
-          <div style="font-size:1.25rem; font-weight:700; margin:8px 0; color:var(--teal-600);">2,500 ${currency} <span style="font-size:0.75rem; font-weight:400;">/mo</span></div>
-          <p style="font-size:0.8rem; color:var(--text-muted); margin-bottom:14px;">Unlimited POS Terminals, Shift Management, Time Clock, KOT & Multi-currency.</p>
-          <button class="btn btn-primary btn-sm" id="btn-upgrade-pro">${plan === 'PRO' ? 'Active Plan' : 'Upgrade via Paystack'}</button>
-        </div>
-      </div>
-    </div>
+    </div>` : `
+    <div class="st-empty" style="padding:48px 24px; text-align:center;">
+      <div style="font-weight:600; margin-bottom:6px;">No plan assigned yet</div>
+      <div style="color:var(--text-muted); font-size:0.85rem;">Plans, prices and billing periods will appear here once your subscription is set up.</div>
+    </div>`}
   `;
-
-  const upgBtn = target.querySelector('#btn-upgrade-pro');
-  if (upgBtn) {
-    upgBtn.onclick = () => Toast.info('Subscription checkout initialized. Contact billing or connect Paystack key.');
-  }
 }
 
 // =========================================================================
@@ -251,7 +78,7 @@ export async function renderTaxesPane(target) {
     renderDataTable({
       targetId: 'settings-taxes-table',
       columns: [
-        { label: 'Name', key: 'name', render: (v) => `<strong>${v}</strong>` },
+        { label: 'Name', key: 'name', render: (v) => `<strong>${esc(v)}</strong>` },
         { label: 'Type', key: 'tax_type', render: (t) => `<span class="badge">${(t || 'tax').toUpperCase()}</span>` },
         { label: 'Rate', key: 'rate', render: (r, row) => (row.amount_type === 'fixed' ? Number(r).toFixed(2) : `${Number(r).toFixed(2)}%`) },
         {
@@ -290,12 +117,12 @@ export async function renderTaxesPane(target) {
 function openTaxModal(item, onSaved) {
   const isEdit = !!item;
   Modal.open({
-    title: isEdit ? `Edit: ${item.name}` : 'Add Tax or Charge',
+    title: isEdit ? `Edit: ${esc(item.name)}` : 'Add Tax or Charge',
     content: `
       <form id="form-tax-save">
         <div class="form-group">
           <label>Tax / Charge Name</label>
-          <input type="text" name="name" required value="${item?.name || ''}" placeholder="e.g. VAT 16% or Service Charge" />
+          <input type="text" name="name" required value="${esc(item?.name || '')}" placeholder="e.g. VAT 16% or Service Charge" />
         </div>
         <div class="form-row row">
           <div class="form-group grow">
@@ -439,7 +266,8 @@ export async function renderSoftwareSetupPane(target, settingsRow) {
     <div class="settings-pane-header">
       <h2>Software setup</h2>
     </div>
-    <form id="form-software-setup" style="padding:24px; max-width:560px;">
+    ${PENDING_NOTE('These preferences are saved for the shop.')}
+    <form id="form-software-setup" style="padding:0 24px 24px; max-width:560px;">
       <div class="form-group">
         <label style="display:flex; align-items:center; justify-content:space-between; cursor:pointer;">
           <span>Auto-print receipt immediately after payment</span>
@@ -504,11 +332,6 @@ const DEFAULT_ADDONS = [
 ];
 
 export async function renderAddonAppsPane(target) {
-  let installedMap = {};
-  if (globalState.activeShopId) {
-    const { data } = await supabase.from('store_addons').select('*').eq('shop_id', globalState.activeShopId);
-    (data || []).forEach((row) => { installedMap[row.addon_key] = row.is_installed; });
-  }
 
   target.innerHTML = `
     <div class="settings-pane-header">
@@ -516,53 +339,19 @@ export async function renderAddonAppsPane(target) {
       <p style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">Connect payment gateways, tax compliance modules, and customer messaging.</p>
     </div>
     <div style="padding:24px; display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:16px;">
-      ${DEFAULT_ADDONS.map((addon) => {
-        const active = !!installedMap[addon.addon_key];
-        return `
-          <div class="kpi-card" style="justify-content:space-between;">
-            <div>
-              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                <strong style="font-size:0.95rem;">${addon.name}</strong>
-                <span class="badge ${active ? 'badge-teal' : ''}">${active ? 'CONNECTED' : 'AVAILABLE'}</span>
-              </div>
-              <p style="font-size:0.8rem; color:var(--text-muted); line-height:1.45; margin-bottom:16px;">${addon.description}</p>
+      ${DEFAULT_ADDONS.map((addon) => `
+        <div class="kpi-card" style="justify-content:space-between;">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+              <strong style="font-size:0.95rem;">${esc(addon.name)}</strong>
+              <span class="badge">COMING SOON</span>
             </div>
-            <button class="btn ${active ? 'btn-outline' : 'btn-primary'} btn-sm" data-addon-toggle="${addon.addon_key}">
-              ${active ? 'Disable Addon' : 'Connect Addon'}
-            </button>
+            <p style="font-size:0.8rem; color:var(--text-muted); line-height:1.45; margin-bottom:16px;">${esc(addon.description)}</p>
           </div>
-        `;
-      }).join('')}
+          <button class="btn btn-outline btn-sm" disabled title="Available in a coming update">Not available yet</button>
+        </div>`).join('')}
     </div>
   `;
-
-  target.querySelectorAll('[data-addon-toggle]').forEach((btn) => {
-    btn.onclick = async () => {
-      const key = btn.dataset.addonToggle;
-      const meta = DEFAULT_ADDONS.find((a) => a.addon_key === key);
-      const nextVal = !installedMap[key];
-
-      const { error } = await supabase.from('store_addons').upsert(
-        [
-          {
-            shop_id: globalState.activeShopId,
-            addon_key: key,
-            name: meta.name,
-            description: meta.description,
-            is_installed: nextVal,
-            updated_at: new Date().toISOString(),
-          },
-        ],
-        { onConflict: 'shop_id, addon_key' }
-      );
-
-      if (error) Toast.error(error.message);
-      else {
-        Toast.success(`${meta.name} ${nextVal ? 'connected' : 'disabled'}.`);
-        await renderAddonAppsPane(target);
-      }
-    };
-  });
 }
 
 // =========================================================================
@@ -587,8 +376,8 @@ export async function renderOrderTypesPane(target) {
     renderDataTable({
       targetId: 'settings-ordertypes-table',
       columns: [
-        { label: 'Order Type', key: 'name', render: (v) => `<strong>${v}</strong>` },
-        { label: 'Code', key: 'code', render: (c) => `<code>${c || '-'}</code>` },
+        { label: 'Order Type', key: 'name', render: (v) => `<strong>${esc(v)}</strong>` },
+        { label: 'Code', key: 'code', render: (c) => `<code>${esc(c || '-')}</code>` },
         { label: 'Default', key: 'is_default', render: (d) => (d ? '<span class="badge badge-teal">DEFAULT</span>' : '-') },
         { label: 'Status', key: 'is_active', render: (a) => (a ? 'Active' : 'Disabled') },
       ],
@@ -607,16 +396,16 @@ export async function renderOrderTypesPane(target) {
 function openOrderTypeModal(row, onSaved) {
   const isEdit = !!row;
   Modal.open({
-    title: isEdit ? `Edit: ${row.name}` : 'New Order Type',
+    title: isEdit ? `Edit: ${esc(row.name)}` : 'New Order Type',
     content: `
       <form id="form-ot">
         <div class="form-group">
           <label>Order Type Name</label>
-          <input type="text" name="name" required value="${row?.name || ''}" placeholder="e.g. Dine In, Take Away, Delivery" />
+          <input type="text" name="name" required value="${esc(row?.name || '')}" placeholder="e.g. Dine In, Take Away, Delivery" />
         </div>
         <div class="form-group">
           <label>Short Code</label>
-          <input type="text" name="code" value="${row?.code || ''}" placeholder="DINE" />
+          <input type="text" name="code" value="${esc(row?.code || '')}" placeholder="DINE" />
         </div>
         <div class="form-group">
           <label class="check-row">
@@ -664,8 +453,8 @@ export async function renderServiceAreasPane(target) {
     renderDataTable({
       targetId: 'settings-areas-table',
       columns: [
-        { label: 'Table / Room Name', key: 'name', render: (v) => `<strong>${v}</strong>` },
-        { label: 'Zone / Floor', key: 'area_group' },
+        { label: 'Table / Room Name', key: 'name', render: (v) => `<strong>${esc(v)}</strong>` },
+        { label: 'Zone / Floor', key: 'area_group', render: (v) => esc(v) },
         { label: 'Seats / Capacity', key: 'capacity' },
         { label: 'Status', key: 'is_active', render: (a) => (a ? '<span class="badge badge-teal">ACTIVE</span>' : 'Inactive') },
       ],
@@ -684,17 +473,17 @@ export async function renderServiceAreasPane(target) {
 function openServiceAreaModal(row, onSaved) {
   const isEdit = !!row;
   Modal.open({
-    title: isEdit ? `Edit: ${row.name}` : 'Add Service Area / Table',
+    title: isEdit ? `Edit: ${esc(row.name)}` : 'Add Service Area / Table',
     content: `
       <form id="form-sa">
         <div class="form-group">
           <label>Table / Room Label</label>
-          <input type="text" name="name" required value="${row?.name || ''}" placeholder="e.g. Table 01, VIP Booth A" />
+          <input type="text" name="name" required value="${esc(row?.name || '')}" placeholder="e.g. Table 01, VIP Booth A" />
         </div>
         <div class="form-row row">
           <div class="form-group grow">
             <label>Section / Floor</label>
-            <input type="text" name="area_group" value="${row?.area_group || 'Main Floor'}" />
+            <input type="text" name="area_group" value="${esc(row?.area_group || 'Main Floor')}" />
           </div>
           <div class="form-group grow">
             <label>Capacity</label>
@@ -742,8 +531,8 @@ export async function renderCurrencyPane(target) {
     renderDataTable({
       targetId: 'settings-curr-table',
       columns: [
-        { label: 'Currency Code', key: 'currency_code', render: (v) => `<strong>${v}</strong>` },
-        { label: 'Symbol', key: 'symbol' },
+        { label: 'Currency Code', key: 'currency_code', render: (v) => `<strong>${esc(v)}</strong>` },
+        { label: 'Symbol', key: 'symbol', render: (v) => esc(v) },
         { label: 'Exchange Rate (to Base)', key: 'exchange_rate', render: (r) => Number(r).toFixed(4) },
         { label: 'Type', key: 'is_base', render: (b) => (b ? '<span class="badge badge-teal">BASE</span>' : 'Secondary') },
       ],
@@ -762,17 +551,17 @@ export async function renderCurrencyPane(target) {
 function openCurrencyModal(row, onSaved) {
   const isEdit = !!row;
   Modal.open({
-    title: isEdit ? `Edit: ${row.currency_code}` : 'Add Accepted Currency',
+    title: isEdit ? `Edit: ${esc(row.currency_code)}` : 'Add Accepted Currency',
     content: `
       <form id="form-curr">
         <div class="form-row row">
           <div class="form-group grow">
             <label>ISO Code</label>
-            <input type="text" name="currency_code" required value="${row?.currency_code || ''}" placeholder="USD" maxlength="5" />
+            <input type="text" name="currency_code" required value="${esc(row?.currency_code || '')}" placeholder="USD" maxlength="5" />
           </div>
           <div class="form-group grow">
             <label>Symbol</label>
-            <input type="text" name="symbol" required value="${row?.symbol || ''}" placeholder="$" maxlength="5" />
+            <input type="text" name="symbol" required value="${esc(row?.symbol || '')}" placeholder="$" maxlength="5" />
           </div>
         </div>
         <div class="form-group">
@@ -814,10 +603,11 @@ export async function renderEmailNotificationsPane(target, settingsRow) {
     <div class="settings-pane-header">
       <h2>Email notification settings</h2>
     </div>
-    <form id="form-email-notifs" style="padding:24px; max-width:540px;">
+    ${PENDING_NOTE('Your choices are saved, but no emails are sent yet.')}
+    <form id="form-email-notifs" style="padding:0 24px 24px; max-width:540px;">
       <div class="form-group">
         <label>Alert Recipient Email</label>
-        <input type="email" name="recipient_email" required value="${cfg.recipient_email}" placeholder="owner@store.com" />
+        <input type="email" name="recipient_email" required value="${esc(cfg.recipient_email)}" placeholder="owner@store.com" />
       </div>
       <div class="form-group">
         <label style="display:flex; align-items:center; gap:10px; cursor:pointer;">
