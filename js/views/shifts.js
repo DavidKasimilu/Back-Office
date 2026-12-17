@@ -11,10 +11,12 @@ import { mountDateRangeFilter, startOfDayISO, endOfDayISO } from '../components/
 import { createReportTable } from '../components/ReportTable.js';
 import { loadTerminals, terminalName } from '../components/terminals.js';
 import { esc, money, ymd, clock, dateTime, fetchAll } from '../components/format.js';
+import { hasRight } from '../components/permissions.js';
 
-const MANAGER_ROLES = ['admin', 'owner', 'manager'];
-
-const isManager = () => MANAGER_ROLES.includes(String(globalState.role || '').toLowerCase());
+// May close a shift that somebody else started (administrator, owner, or a role with the right ticked)
+const canCloseOthers = () => hasRight('can_close_others_shift');
+const myId = () => globalState.user?.id || null;
+const openerOf = (s) => s?.opened_by || s?.staff_id || null;
 const currencyCode = () => globalState.activeShop?.currency || globalState.preferences?.currency || 'KES';
 const personName = (p) => p?.full_name || p?.email || '';
 
@@ -45,6 +47,17 @@ async function fetchShifts({ from, to, status }) {
     }
     r.terminal = terminalName(terminals, r.opened_device, r.shop_id);
   }));
+  // who opened and who closed: always taken from the people ids, never guessed
+  const ids = [...new Set(data.flatMap((r) => [openerOf(r), r.closed_by]).filter(Boolean))];
+  let people = {};
+  if (ids.length) {
+    const { data: ps } = await supabase.from('profiles').select('id, full_name, email').in('id', ids);
+    people = Object.fromEntries((ps || []).map((p) => [p.id, personName(p)]));
+  }
+  data.forEach((r) => {
+    r.opened_by_label = people[openerOf(r)] || r.opened_by_name || '-';
+    r.closed_by_label = r.closed_at ? (people[r.closed_by] || r.closed_by_name || r.closed_by_user || '-') : '';
+  });
   return { rows: data, error: null };
 }
 
@@ -62,10 +75,12 @@ const amount = (v) => (v == null ? '-' : money(v));
 const COLUMNS = [
   { key: 'terminal', label: 'Terminal', text: (s) => s.terminal },
   { key: 'opened', label: 'Opening time', text: (s) => dateTime(s.opened_at) },
+  { key: 'opened_by', label: 'Opened by', text: (s) => s.opened_by_label || '-' },
   {
     key: 'closed', label: 'Closing time', text: (s) => (s.closed_at ? dateTime(s.closed_at) : 'Open'),
     html: (s) => (s.closed_at ? esc(dateTime(s.closed_at)) : '<span class="badge badge-teal">Open</span>'),
   },
+  { key: 'closed_by', label: 'Closed by', text: (s) => (s.closed_at ? (s.closed_by_label || '-') : '-') },
   { key: 'expected', label: 'Expected cash amount', align: 'right', text: (s) => amount(s.expected_cash) },
   { key: 'actual', label: 'Actual cash amount', align: 'right', text: (s) => amount(s.actual_cash) },
   { key: 'difference', label: 'Difference', align: 'right', text: (s) => amount(s.cash_variance), html: differenceHtml },
@@ -114,6 +129,15 @@ async function fetchShiftBundle(id) {
   if (cashierIds.length) {
     const { data } = await supabase.from('profiles').select('id, full_name, email').in('id', cashierIds);
     names = Object.fromEntries((data || []).map((n) => [n.id, n]));
+  }
+
+  // the report names the people from their ids (opened = shifts.staff_id, closed = shifts.closed_by)
+  const whoIds = [openerOf(s), s.closed_by].filter(Boolean);
+  if (whoIds.length) {
+    const { data: ps } = await supabase.from('profiles').select('id, full_name, email').in('id', whoIds);
+    const byId = Object.fromEntries((ps || []).map((p) => [p.id, personName(p)]));
+    if (byId[openerOf(s)]) s.opened_by_name = byId[openerOf(s)];
+    if (s.closed_by && byId[s.closed_by]) s.closed_by_name = byId[s.closed_by];
   }
 
   return {
@@ -287,6 +311,7 @@ export async function openCloseShift(id, opts = {}) {
       <form>
         <p class="text-note mb-3">
           Opened by <strong>${esc(live.opened_by_name || '-')}</strong> on ${esc(stamp(live.opened_at))}.<br>
+          ${openerOf(live) && openerOf(live) !== myId() ? `You (<strong>${esc(personName(globalState.profile) || 'you')}</strong>) will be recorded as the person who closed it.<br>` : ''}
           Expected cash in the drawer: <strong>${money(expected)} ${cur}</strong>.
           Make sure every terminal has synced its sales before closing.
         </p>
@@ -299,7 +324,8 @@ export async function openCloseShift(id, opts = {}) {
     onSubmit: async (fd) => {
       const counted = parseFloat(fd.counted);
       if (Number.isNaN(counted) || counted < 0) { Toast.error('Enter the counted cash.'); return false; }
-      const { error: closeErr } = await supabase.rpc('close_shift', { p_shift_id: id, p_actual_cash: counted, p_notes: fd.notes || null });
+      // close_shift_as records the person who really closes it (you), and applies the "close a shift started by someone else" right
+      const { error: closeErr } = await supabase.rpc('close_shift_as', { p_by: myId(), p_shift_id: id, p_actual_cash: counted, p_notes: fd.notes || null });
       if (closeErr) { Toast.error(closeErr.message); return false; }
       Toast.success('Shift closed.');
       opts.onDone?.();
@@ -417,12 +443,14 @@ export function openStartCloseModal(opts = {}) {
       body().querySelector('#sc-back').onclick = showChoice;
       return;
     }
-    if (!isManager()) {
-      body().innerHTML = `${backBtn}<p class="text-muted">Only an admin, owner or manager can close a shift.</p>`;
+    const mine = (open || []).filter((s) => s.staff_id === myId());
+    const closable = canCloseOthers() ? (open || []) : mine;
+    if (!closable.length && (open || []).length) {
+      body().innerHTML = `${backBtn}<p class="text-muted">You can only close a shift you started. Ask someone with the "Close a shift started by someone else" right to close the others.</p>`;
       body().querySelector('#sc-back').onclick = showChoice;
       return;
     }
-    if (!open || !open.length) {
+    if (!closable.length) {
       body().innerHTML = `${backBtn}<p class="text-muted">No shifts are currently open.</p>`;
       body().querySelector('#sc-back').onclick = showChoice;
       return;
@@ -432,7 +460,7 @@ export function openStartCloseModal(opts = {}) {
       ${backBtn}
       <p class="text-note mb-3">Select the shift to close:</p>
       <div class="stack-sm scroll-320">
-        ${open.map((s) => `
+        ${closable.map((s) => `
           <button type="button" class="chart-box choice-card" data-close-shift="${esc(s.id)}">
             <div class="fw-bold">${esc(s.shops?.name || 'Unknown store')}</div>
             <div class="sub-line">

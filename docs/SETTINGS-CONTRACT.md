@@ -12,15 +12,18 @@ All tables carry `shop_id`. Everyone in a shop can read its rows; only administr
 | Shops | `shops` | reads/writes | reads | Live |
 | POS devices | `pos_terminals`, `pos_terminal_events` | reads/writes | registers, heartbeat | Live |
 | Printers | `pos_devices` | reads/writes | not used (POS keeps its own printer list on the phone) | Saved |
+| Shift: who may close | right `can_close_others_shift` in `access_roles.rights`; function `close_shift_as` | Access rights page; close dialog | close button + note | Live (Phase 2) |
+| Shift: who opened / closed | `shifts.staff_id` (opened), `shifts.closed_by` (closed), `shift_close_audit` | Shifts list columns + report | shift screen, history, shift report | Live (Phase 2) |
 | Receipt design | `receipt_templates` | writes | `get_receipt_settings` | Live |
 | Taxes (VAT, levies) | `store_taxes` where `tax_type='tax'` | writes | not used | Saved (Phase 2/3) |
 | Charges | `store_taxes` where `tax_type='charge'`, `charge_settings` | writes | `charges.js` | Live |
 | Payment types | `store_payment_methods` | writes | not used (POS has cash / mobile money / card built in) | Saved (Phase 2) |
-| Multipayment, Open orders, Shift management, Time clock, Credit note, KOT notes, Order types, Service areas, Manage currency, Taxes/charges, Email notifications, Addon apps | `store_settings.features` (jsonb of booleans) | writes | fetched by `store-settings.js`, not acted on | Saved (Phase 2) |
+| Shift management, Open orders, Taxes/charges, Order types (switches) | `store_settings.features` (jsonb of booleans) | **hide the related pages and menu entries when saved OFF** (`components/featureGate.js`); a switch never saved keeps the page visible | fetched by `store-settings.js`, not acted on | Live in Back Office (Phase 2) |
+| Multipayment, Time clock, Credit note, KOT notes, Service areas, Manage currency, Email notifications, Addon apps (switches) | `store_settings.features` | only enable the Manage button on their Settings page | fetched, not acted on | Saved |
 | Embedded barcodes layout | `store_settings.features.embedded_barcodes_config` | writes, barcode generator reads | not used | Saved |
-| Manage currency (extra currencies) | `store_currencies` | writes | not used | Saved (Phase 2) |
-| Order types | `store_order_types` | writes | not used | Saved (Phase 2) |
-| Service areas | `store_service_areas` | writes | not used | Saved (Phase 2) |
+| Manage currency (extra currencies) | `store_currencies` | writes; one base currency, delete | not used | Saved (Phase 3) |
+| Order types | `store_order_types` | writes; one default, delete | not used | Saved (Phase 3) |
+| Service areas | `store_service_areas` | writes; delete | not used | Saved (Phase 3) |
 | KOT / BOT groups, KOT notes | `kot_groups`, `kot_notes` | writes | not used | Saved (Phase 2) |
 | Cash drawer reasons | `drawer_reasons` | writes | not used (POS has its own cash in/out reasons) | Saved (Phase 2) |
 | Software setup | `store_settings.software_setup` | writes | fetched, not acted on | Saved (Phase 3) |

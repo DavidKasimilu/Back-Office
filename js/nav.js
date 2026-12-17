@@ -1,6 +1,7 @@
 import { globalState } from './state.js';
 import { hasRight } from './components/permissions.js';
 import { ROUTE_RIGHT } from './components/rights.js';
+import { blockingFeature } from './components/featureGate.js';
 import { getThemeMode, setThemeMode } from './theme.js';
 
 // ===========================================================================
@@ -294,7 +295,7 @@ let railOpener = null;
 const desktop = window.matchMedia('(min-width: 1024px)');
 
 const allowed = (el) => !el.dataset.right || hasRight(el.dataset.right);
-const itemAllowed = (item) => { const r = ROUTE_RIGHT[baseOf(item.href)]; return !r || hasRight(r); };
+const itemAllowed = (item) => { const r = ROUTE_RIGHT[baseOf(item.href)]; return (!r || hasRight(r)) && !blockingFeature(item.href); };
 const groupItems = (g) => (g.items || g.sections.flatMap((s) => s.items));
 const groupAllowed = (g) => !globalState.user || groupItems(g).some(itemAllowed);
 const ENTRY_BY_HREF = new Map(entries().map((e) => [e.item.href, e]));
@@ -438,7 +439,7 @@ export function syncActiveNav(hash = window.location.hash || '#dashboard') {
 function applyRights() {
   if (!globalState.user) return;
   // drawer links + rail single links
-  [drawer, rail].forEach((root) => root.querySelectorAll('[data-right]').forEach((el) => el.classList.toggle('hidden', !allowed(el))));
+  [drawer, rail].forEach((root) => root.querySelectorAll('a.sb-link[href^="#"]').forEach((el) => el.classList.toggle('hidden', !allowed(el) || !!blockingFeature(el.getAttribute('href')))));
   drawer.querySelectorAll('.sb-section').forEach((s) => s.classList.toggle('hidden', !s.querySelector('.sb-leaf:not(.hidden)')));
   drawer.querySelectorAll('.sb-group').forEach((g) => g.classList.toggle('hidden', !g.querySelector('.sb-leaf:not(.hidden)')));
   // rail group icons: hide when the role may open none of the pages inside

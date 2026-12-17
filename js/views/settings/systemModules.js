@@ -10,6 +10,23 @@ import { scoped } from '../../tenant.js';
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+// Wires the Delete button of an edit modal. `block` returns a message when the row must not be deleted.
+function bindDelete({ btnId, table, row, label, onSaved, block }) {
+  setTimeout(() => {
+    const btn = document.getElementById(btnId);
+    if (!btn) return;
+    btn.onclick = async () => {
+      const why = block ? block(row) : '';
+      if (why) { Toast.error(why); return; }
+      if (!(await confirmDialog({ title: 'Delete?', message: `Delete "${label}"?`, confirmLabel: 'Delete', danger: true }))) return;
+      const { error } = await supabase.from(table).delete().eq('id', row.id);
+      if (error) Toast.error(error.message);
+      else { Toast.success('Deleted.'); Modal.close(); await onSaved(); }
+    };
+  }, 50);
+}
+const deleteBtn = (id) => `<button type="button" id="${id}" class="btn btn-outline text-danger">Delete</button>`;
+
 // Shown on pages whose saved values the POS does not use yet, so nobody thinks they are already live
 const PENDING_NOTE = (what) =>
   `<div class="notice-bar" style="margin:0 24px 16px;"><i data-lucide="info"></i><span>${what} The POS app will start using it in a coming update.</span></div>`;
@@ -185,11 +202,16 @@ function openTaxModal(item, onSaved) {
       </form>
     `,
     onSubmit: async (fd) => {
+      const rate = parseFloat(fd.rate);
+      const isFixedCharge = fd.tax_type === 'charge' && fd.amount_type === 'fixed';
+      if (!String(fd.name || '').trim()) { Toast.error('Enter a name.'); return false; }
+      if (Number.isNaN(rate) || rate < 0) { Toast.error('The rate cannot be negative.'); return false; }
+      if (!isFixedCharge && rate > 100) { Toast.error('A percentage rate cannot be more than 100.'); return false; }
       const payload = {
         shop_id: globalState.activeShopId,
-        name: fd.name,
+        name: String(fd.name).trim(),
         tax_type: fd.tax_type,
-        rate: parseFloat(fd.rate) || 0,
+        rate,
         application_mode: fd.application_mode,
         is_active: fd.is_active === 'on',
       };
@@ -412,16 +434,27 @@ function openOrderTypeModal(row, onSaved) {
             <input type="checkbox" name="is_default" ${row?.is_default ? 'checked' : ''} /> Set as default order type
           </label>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">${isEdit ? 'Update' : 'Save'}</button>
+        <div style="display:flex; gap:10px;">
+          <button type="submit" class="btn btn-primary grow">${isEdit ? 'Update' : 'Save'}</button>
+          ${isEdit ? deleteBtn('btn-del-ot') : ''}
+        </div>
       </form>
     `,
     onSubmit: async (fd) => {
+      if (!String(fd.name || '').trim()) { Toast.error('Enter a name.'); return false; }
       const payload = {
         shop_id: globalState.activeShopId,
-        name: fd.name,
-        code: fd.code || fd.name.slice(0, 4).toUpperCase(),
+        name: String(fd.name).trim(),
+        code: String(fd.code || fd.name).trim().slice(0, 8).toUpperCase(),
         is_default: fd.is_default === 'on',
       };
+      // only one default: clear the others first (the database also refuses two)
+      if (payload.is_default) {
+        let clear = supabase.from('store_order_types').update({ is_default: false }).eq('shop_id', globalState.activeShopId);
+        if (isEdit) clear = clear.neq('id', row.id);
+        const { error: clearErr } = await clear;
+        if (clearErr) { Toast.error(clearErr.message); return false; }
+      }
       const { error } = isEdit
         ? await supabase.from('store_order_types').update(payload).eq('id', row.id)
         : await supabase.from('store_order_types').insert([payload]);
@@ -432,6 +465,10 @@ function openOrderTypeModal(row, onSaved) {
       }
     },
   });
+  if (isEdit) {
+    bindDelete({ btnId: 'btn-del-ot', table: 'store_order_types', row, label: row.name, onSaved,
+      block: (r) => (r.is_default ? 'This is the default order type. Make another one the default first.' : '') });
+  }
 }
 
 export async function renderServiceAreasPane(target) {
@@ -490,15 +527,20 @@ function openServiceAreaModal(row, onSaved) {
             <input type="number" name="capacity" value="${row?.capacity || 4}" />
           </div>
         </div>
-        <button type="submit" class="btn btn-primary btn-block">${isEdit ? 'Update' : 'Save'}</button>
+        <div style="display:flex; gap:10px;">
+          <button type="submit" class="btn btn-primary grow">${isEdit ? 'Update' : 'Save'}</button>
+          ${isEdit ? deleteBtn('btn-del-sa') : ''}
+        </div>
       </form>
     `,
     onSubmit: async (fd) => {
+      if (!String(fd.name || '').trim()) { Toast.error('Enter a name.'); return false; }
+      const cap = parseInt(fd.capacity, 10);
       const payload = {
         shop_id: globalState.activeShopId,
-        name: fd.name,
-        area_group: fd.area_group || 'Main Floor',
-        capacity: parseInt(fd.capacity) || 4,
+        name: String(fd.name).trim(),
+        area_group: String(fd.area_group || '').trim() || 'Main Floor',
+        capacity: Number.isNaN(cap) || cap < 1 ? 4 : cap,
       };
       const { error } = isEdit
         ? await supabase.from('store_service_areas').update(payload).eq('id', row.id)
@@ -510,6 +552,7 @@ function openServiceAreaModal(row, onSaved) {
       }
     },
   });
+  if (isEdit) bindDelete({ btnId: 'btn-del-sa', table: 'store_service_areas', row, label: row.name, onSaved });
 }
 
 export async function renderCurrencyPane(target) {
@@ -566,28 +609,52 @@ function openCurrencyModal(row, onSaved) {
         </div>
         <div class="form-group">
           <label>Exchange Rate (1 Unit = X Base Currency)</label>
-          <input type="number" step="0.0001" name="exchange_rate" required value="${row?.exchange_rate || 130.0}" />
+          <input type="number" step="0.0001" min="0.0001" name="exchange_rate" required value="${row?.exchange_rate || 1}" />
         </div>
-        <button type="submit" class="btn btn-primary btn-block">${isEdit ? 'Update' : 'Save Currency'}</button>
+        <div class="form-group">
+          <label class="check-row">
+            <input type="checkbox" name="is_base" ${row?.is_base ? 'checked' : ''} /> This is the base currency of the store (rate is always 1)
+          </label>
+        </div>
+        <div style="display:flex; gap:10px;">
+          <button type="submit" class="btn btn-primary grow">${isEdit ? 'Update' : 'Save Currency'}</button>
+          ${isEdit ? deleteBtn('btn-del-curr') : ''}
+        </div>
       </form>
     `,
     onSubmit: async (fd) => {
+      const isBase = fd.is_base === 'on';
+      const rate = isBase ? 1 : parseFloat(fd.exchange_rate);
+      if (!/^[A-Za-z]{2,5}$/.test(String(fd.currency_code || '').trim())) { Toast.error('Enter the currency code, for example USD.'); return false; }
+      if (!(rate > 0)) { Toast.error('The exchange rate must be more than 0.'); return false; }
       const payload = {
         shop_id: globalState.activeShopId,
-        currency_code: fd.currency_code.toUpperCase(),
-        symbol: fd.symbol,
-        exchange_rate: parseFloat(fd.exchange_rate) || 1,
+        currency_code: String(fd.currency_code).trim().toUpperCase(),
+        symbol: String(fd.symbol).trim(),
+        exchange_rate: rate,
+        is_base: isBase,
       };
+      // only one base currency: clear the others first (the database also refuses two)
+      if (isBase) {
+        let clear = supabase.from('store_currencies').update({ is_base: false }).eq('shop_id', globalState.activeShopId);
+        if (isEdit) clear = clear.neq('id', row.id);
+        const { error: clearErr } = await clear;
+        if (clearErr) { Toast.error(clearErr.message); return false; }
+      }
       const { error } = isEdit
         ? await supabase.from('store_currencies').update(payload).eq('id', row.id)
         : await supabase.from('store_currencies').insert([payload]);
-      if (error) Toast.error(error.message);
+      if (error) Toast.error(error.code === '23505' ? 'That currency is already in the list.' : error.message);
       else {
         Toast.success('Currency saved.');
         await onSaved();
       }
     },
   });
+  if (isEdit) {
+    bindDelete({ btnId: 'btn-del-curr', table: 'store_currencies', row, label: row.currency_code, onSaved,
+      block: (r) => (r.is_base ? 'This is the base currency. Make another currency the base first.' : '') });
+  }
 }
 
 export async function renderEmailNotificationsPane(target, settingsRow) {

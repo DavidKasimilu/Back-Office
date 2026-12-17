@@ -1,5 +1,6 @@
 import { globalState } from './state.js';
 import { hasRight } from './components/permissions.js';
+import { blockingFeature, featureLabel } from './components/featureGate.js';
 import { ROUTE_RIGHT, FALLBACK_ROUTES } from './components/rights.js';
 import { findNavContext, syncActiveNav } from './nav.js';
 
@@ -279,6 +280,18 @@ export async function navigate() {
   }
 
   if (!viewport) return;
+
+  // 3a. The page belongs to a feature that was switched off in Settings
+  const offFeature = blockingFeature(fullHash);
+  if (offFeature) {
+    viewport.innerHTML = `
+      <div data-feature-off style="padding:32px; background:var(--bg-card); border:1px solid var(--border-subtle); border-radius:8px; max-width:520px;">
+        <h3 style="margin-bottom:8px;">${featureLabel(offFeature)} is turned off</h3>
+        <p style="color:var(--text-muted); font-size:0.875rem;">This page is hidden because the feature is switched off for this store. Turn it on again in Settings.</p>
+        <a class="btn btn-primary btn-sm" href="#settings" style="margin-top:12px; display:inline-block;">Open Settings</a>
+      </div>`;
+    return;
+  }
 
   // 3b. Rights check: the page needs a right the person's role may not have
   const neededRight = ROUTE_RIGHT[cleanHash] || (routes[cleanHash] ? null : ROUTE_RIGHT['#dashboard']);

@@ -24,6 +24,7 @@ export const POS_RIGHTS = [
   { key: 'can_apply_manual_discounts', label: 'Give manual discounts at the register' },
   { key: 'can_view_cost_prices', label: 'See cost prices and margins' },
   { key: 'can_adjust_inventory', label: 'Adjust stock counts' },
+  { key: 'can_close_others_shift', label: 'Close a shift started by someone else' },
 ];
 
 // What the mobile POS menu lets this role open. Items that are not ticked are greyed out in the app.
@@ -84,6 +85,7 @@ export const TIER_DEFAULT_RIGHTS = {
     'employees.manage', 'roles.view', 'settings.view',
     'can_void_receipts', 'can_apply_manual_discounts', 'can_view_cost_prices', 'can_adjust_inventory',
     'pos.sales', 'pos.manage_sales', 'pos.products', 'pos.inventory', 'pos.shift', 'pos.settings',
+    'can_close_others_shift',
   ],
   cashier: ['pos.sales', 'pos.manage_sales', 'pos.shift'],
   staff: [],

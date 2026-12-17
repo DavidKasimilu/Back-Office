@@ -3,6 +3,7 @@ import { globalState } from '../../state.js';
 import { Modal } from '../../components/Modal.js';
 import { Toast } from '../../components/Toast.js';
 import { confirmDialog } from '../../components/Confirm.js';
+import { setSavedFeatures } from '../../components/featureGate.js';
 
 // =========================================================================
 // Settings pages made of rows: [icon] title + description ........ [switch] or [Manage] button
@@ -23,7 +24,10 @@ export async function saveFeatures(patch) {
     [{ shop_id: globalState.activeShopId, features: updated, updated_at: new Date().toISOString() }],
     { onConflict: 'shop_id' }
   );
-  return error ? { ok: false, error } : { ok: true };
+  if (error) return { ok: false, error };
+  setSavedFeatures(updated);
+  window.dispatchEvent(new CustomEvent('qs:features-changed'));
+  return { ok: true };
 }
 
 function rowHtml(r) {

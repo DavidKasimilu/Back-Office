@@ -1,6 +1,7 @@
 import { confirmDialog } from './components/Confirm.js';
 import { initTheme } from './theme.js';
 import { initNav, refreshNav } from './nav.js';
+import { loadShopFeatures, blockingFeature } from './components/featureGate.js';
 import { Auth } from './auth.js';
 import { globalState } from './state.js';
 import { navigate } from './router.js';
@@ -51,6 +52,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       DeviceTracker.startTracking();
       
       const activeShopId = globalState.activeShopId || sessionState.profile?.shop_id;
+      loadShopFeatures();
       if (activeShopId) {
         setupGlobalRealtime(activeShopId);
       }
@@ -197,7 +199,14 @@ function setupGlobalRealtime(shopId) {
 }
 
 // When the user switches branch, move realtime + heartbeat to the new shop and re-render the view
+// Switches saved in Settings decide which pages the menu shows: read them for the shop, and again after a change
+window.addEventListener('qs:features-changed', () => {
+  refreshNav();
+  if (blockingFeature(window.location.hash || '#dashboard') || document.getElementById('app-viewport')?.querySelector('[data-feature-off]')) navigate();
+});
+
 window.addEventListener('qs:shop-changed', (e) => {
+  loadShopFeatures({ force: true });
   setupGlobalRealtime(e.detail?.shopId);
   try { DeviceTracker.pingHeartbeat(); } catch (err) { /* ignore */ }
   navigate();
