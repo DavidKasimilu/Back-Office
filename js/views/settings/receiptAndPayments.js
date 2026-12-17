@@ -99,9 +99,9 @@ export async function renderQrReceiptPane(target, settingsRow) {
     box.innerHTML = qr ? qrSvg(qr, c.qr_size) : '<span class="paper-muted" style="font-size:.75rem;">Enter a valid link to see the code</span>';
     target.querySelector('#qr-prev-caption').textContent = c.label_text || '';
     const msg = target.querySelector('#qr-url-msg');
-    if (c.custom_url && !url) { msg.textContent = 'This link is not valid: it must start with https:// and fit in a QR code.'; msg.style.color = 'var(--danger, #c0392b)'; }
-    else if (c.enabled && !c.custom_url && c.qr_type !== 'etims_or_url') { msg.textContent = 'Add the link the QR code should open, or no code will print.'; msg.style.color = 'var(--danger, #c0392b)'; }
-    else { msg.textContent = `Must start with https:// (or http://) and be under ${QR_MAX_BYTES} characters.`; msg.style.color = 'var(--text-muted)'; }
+    if (c.custom_url && !url) { msg.textContent = 'This link is not valid: it must start with https:// and fit in a QR code.'; msg.classList.add('text-danger'); }
+    else if (c.enabled && !c.custom_url && c.qr_type !== 'etims_or_url') { msg.textContent = 'Add the link the QR code should open, or no code will print.'; msg.classList.add('text-danger'); }
+    else { msg.textContent = `Must start with https:// (or http://) and be under ${QR_MAX_BYTES} characters.`; msg.classList.remove('text-danger'); }
   };
   form.addEventListener('input', refreshPreview);
   form.addEventListener('change', refreshPreview);

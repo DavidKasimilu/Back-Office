@@ -670,7 +670,7 @@ export async function renderEmailNotificationsPane(target, settingsRow) {
     <div class="settings-pane-header">
       <h2>Email notification settings</h2>
     </div>
-    ${PENDING_NOTE('Your choices are saved, but no emails are sent yet.')}
+    <div class="notice-bar" style="margin:0 24px 16px;"><i data-lucide="info"></i><span>Emails go to the address below. The daily summary is sent at the end of the day (Nairobi time), low stock alerts once a day, and shift alerts within minutes of a shift opening or closing. Use <b>Send test email</b> to check the address.</span></div>
     <form id="form-email-notifs" style="padding:0 24px 24px; max-width:540px;">
       <div class="form-group">
         <label>Alert Recipient Email</label>
@@ -694,15 +694,20 @@ export async function renderEmailNotificationsPane(target, settingsRow) {
           Send Low Inventory Threshold Alerts
         </label>
       </div>
-      <button type="submit" class="btn btn-primary">Save Notification Rules</button>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="submit" class="btn btn-primary">Save Notification Rules</button>
+        <button type="button" class="btn btn-outline" id="btn-email-test">Send test email</button>
+      </div>
+      <p id="email-test-msg" style="font-size:.8rem; color:var(--text-muted); margin-top:8px;"></p>
     </form>
   `;
 
+  let savedEmail = String(settingsRow?.email_notifications_config?.recipient_email || '').trim().toLowerCase();
   target.querySelector('#form-email-notifs').onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const email_notifications_config = {
-      recipient_email: fd.get('recipient_email'),
+      recipient_email: String(fd.get('recipient_email') || '').trim().toLowerCase(),
       daily_sales_summary: fd.get('daily_sales_summary') === 'on',
       user_login_logout: fd.get('user_login_logout') === 'on',
       low_stock_alerts: fd.get('low_stock_alerts') === 'on',
@@ -711,7 +716,28 @@ export async function renderEmailNotificationsPane(target, settingsRow) {
       .from('store_settings')
       .upsert([{ shop_id: globalState.activeShopId, email_notifications_config, updated_at: new Date().toISOString() }], { onConflict: 'shop_id' });
     if (error) Toast.error(error.message);
-    else Toast.success('Email notification rules saved.');
+    else { savedEmail = email_notifications_config.recipient_email; Toast.success('Email notification rules saved.'); }
+  };
+
+  // The test uses the SAVED address, so save first when it was just changed
+  const testBtn = target.querySelector('#btn-email-test');
+  const msg = target.querySelector('#email-test-msg');
+  testBtn.onclick = async () => {
+    const typed = String(new FormData(target.querySelector('#form-email-notifs')).get('recipient_email') || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(typed)) { Toast.error('Enter a valid recipient email.'); return; }
+    if (typed !== savedEmail) {
+      msg.textContent = 'Save the notification rules first, then send the test.'; return;
+    }
+    testBtn.disabled = true; msg.textContent = 'Sending...';
+    try {
+      const { data, error } = await supabase.functions.invoke('notify-email', { body: { action: 'test', shop_id: globalState.activeShopId } });
+      let problem = error?.message || data?.error || '';
+      if (error?.context?.json) { try { problem = (await error.context.json())?.error || problem; } catch { /* keep the generic text */ } }
+      if (problem) { msg.textContent = ''; Toast.error(problem); }
+      else { msg.textContent = `Test email sent to ${data.to}. Check the inbox (and spam).`; Toast.success('Test email sent.'); }
+    } catch (err) {
+      msg.textContent = ''; Toast.error('The email service could not be reached. Is the notify-email function deployed?');
+    } finally { testBtn.disabled = false; }
   };
 }
 

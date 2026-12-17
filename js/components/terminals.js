@@ -29,5 +29,7 @@ export function terminalName(terminals, device, shopId) {
   }
 
   if (match?.name) return short(match.name);
-  return raw ? short(device) : '-';
+  // Older shifts saved the browser text ("Mozilla/5.0 ...") instead of a POS name: that is not a terminal name
+  if (!raw || /mozilla|applewebkit|android|iphone|windows nt|linux|cros/.test(raw)) return '-';
+  return short(device);
 }

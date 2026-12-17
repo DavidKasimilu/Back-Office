@@ -28,7 +28,7 @@ All tables carry `shop_id`. Everyone in a shop can read its rows; only administr
 | Cash drawer reasons | `drawer_reasons` | writes | not used (POS has its own cash in/out reasons) | Saved (Phase 2) |
 | Software setup | `store_settings.software_setup` | writes | Auto-print receipt (off = no auto print) and sync interval act; sound, PIN-per-sale, low-stock number not used yet | Partly live (Phase 3) |
 | Print QR code in receipt | `store_settings.qr_receipt_config` | writes + live preview | prints on POS receipts (ESC/POS and HTML), shows in BO receipt viewer, in emailed receipts | Live (Phase 3) |
-| Email notification settings | `store_settings.email_notifications_config` | writes | n/a | Saved (Phase 4) |
+| Email notification settings | `store_settings.email_notifications_config` | writes + Send test email | n/a (edge function `notify-email` + schedule: daily summary, low stock, shift opened/closed) | Live (Phase 4) once deployed and scheduled |
 | Addon apps | `store_addons` | shows "Coming soon" | n/a | Not built (Phase 5) |
 | Subscription | `store_settings.subscription_*` | read-only display | n/a | Empty until the Developer dashboard writes it |
 | Store currency (POS Settings) | `shops.currency` | reads | reads/writes | Live |
