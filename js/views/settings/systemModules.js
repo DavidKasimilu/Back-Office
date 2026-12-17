@@ -35,31 +35,57 @@ const PENDING_NOTE = (what) =>
 // 2. BILLING & SUBSCRIPTIONS
 // =========================================================================
 export async function renderBillingPane(target, settingsRow) {
-  const r = settingsRow || {};
   const fmtDate = (d) => (d ? new Date(d).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
-  const hasPlan = !!r.subscription_plan;
-  const price = r.subscription_price != null
-    ? `${Number(r.subscription_price).toLocaleString(undefined, { minimumFractionDigits: 2 })} ${esc(r.subscription_currency || '')}`.trim()
-    : '-';
+  target.innerHTML = '<div class="settings-pane-header"><h2>Billing &amp; subscriptions</h2></div><div class="st-empty" style="padding:48px 24px;text-align:center;">Loading...</div>';
+
+  // Set by the developers (Developer dashboard). Read-only here: a business sees its own plan, never anyone else's.
+  let sub = null, state = null, seats = [], payments = [];
+  try {
+    const [s1, s2, s3, s4] = await Promise.all([
+      supabase.from('platform_subscriptions').select('*').maybeSingle(),
+      supabase.rpc('my_billing_state'),
+      supabase.from('platform_seats').select('device_name, last_seen_at, revoked_at').is('revoked_at', null),
+      supabase.from('platform_payments').select('amount, currency, source, status, paid_at, period_from, period_to, reference').order('created_at', { ascending: false }).limit(10),
+    ]);
+    sub = s1.data || null; state = s2.data || null; seats = s3.data || []; payments = s4.data || [];
+  } catch (e) { /* the empty state below is shown */ }
+
+  const STATE_TEXT = {
+    trial: ['FREE TRIAL', 'badge-teal'], active: ['ACTIVE', 'badge-teal'], grace: ['ENDED - GRACE PERIOD', 'badge-amber'],
+    read_only: ['EXPIRED', 'badge-red'], suspended: ['SUSPENDED', 'badge-red'], cancelled: ['CANCELLED', 'badge-red'],
+  };
+  const st = state && STATE_TEXT[state.state];
+  const SOURCE = { paystack: 'Online (Paystack)', cash: 'Paid directly', complimentary: 'Complimentary' };
+  const money = (n, c) => `${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })} ${esc(c || '')}`.trim();
 
   target.innerHTML = `
     <div class="settings-pane-header">
       <h2>Billing &amp; subscriptions</h2>
-      ${r.subscription_status ? `<span class="badge badge-teal">${esc(String(r.subscription_status).toUpperCase())}</span>` : ''}
+      ${st ? `<span class="badge ${st[1]}">${st[0]}</span>` : ''}
     </div>
-    ${hasPlan ? `
-    <div style="padding:24px;">
-      <div class="kpi-card" style="max-width:420px;">
-        <div class="kpi-header"><span class="kpi-label">Current plan</span></div>
-        <div class="kpi-value">${esc(r.subscription_plan)}</div>
-        <div class="kpi-meta">Billing period: ${esc(r.subscription_period || '-')}<br>Price: ${price}<br>Started: ${fmtDate(r.subscription_started_at)}<br>Expires: ${fmtDate(r.subscription_expires_at)}</div>
+    ${sub ? `
+    <div style="padding:24px;display:grid;gap:16px;">
+      ${state?.state === 'grace' ? `<div class="notice-bar"><i data-lucide="alert-triangle"></i><span>Your subscription ended on ${fmtDate(state.ends_at)}. Renew by ${fmtDate(state.grace_ends_at)}, after that selling on the POS is paused.</span></div>` : ''}
+      ${state?.state === 'read_only' ? `<div class="notice-bar"><i data-lucide="alert-triangle"></i><span>Your subscription has ended. New sales on the POS are paused until it is renewed. Contact support.</span></div>` : ''}
+      ${state?.state === 'suspended' ? `<div class="notice-bar"><i data-lucide="alert-triangle"></i><span>This account is suspended. Contact support.</span></div>` : ''}
+      <div class="kpi-card" style="max-width:460px;">
+        <div class="kpi-header"><span class="kpi-label">Your subscription</span></div>
+        <div class="kpi-value">${sub.devices_allowed} POS device${sub.devices_allowed === 1 ? '' : 's'}</div>
+        <div class="kpi-meta">Devices in use: ${seats.length} of ${sub.devices_allowed}<br>Billing period: ${sub.period_months} month${sub.period_months === 1 ? '' : 's'}
+          <br>${sub.status === 'trial' ? `Trial ends: ${fmtDate(sub.trial_ends_at)}` : `Paid until: ${fmtDate(sub.current_period_end)}`}<br>Paid via: ${esc(SOURCE[sub.source] || sub.source)}</div>
       </div>
+      ${seats.length ? `<div style="max-width:460px;"><div style="font-weight:600;margin-bottom:6px;">Signed-in devices</div>
+        ${seats.map((d) => `<div class="row-between" style="padding:6px 0;border-bottom:1px solid rgba(128,128,128,.25);"><span>${esc(d.device_name || 'POS')}</span><span style="color:var(--text-muted);font-size:.8rem;">last active ${fmtDate(d.last_seen_at)}</span></div>`).join('')}
+        <div style="color:var(--text-muted);font-size:.8rem;margin-top:6px;">When one more device than you pay for signs in, the one used longest ago is signed out.</div></div>` : ''}
+      ${payments.length ? `<div style="max-width:460px;"><div style="font-weight:600;margin-bottom:6px;">Payments</div>
+        ${payments.map((p) => `<div class="row-between" style="padding:6px 0;border-bottom:1px solid rgba(128,128,128,.25);"><span>${fmtDate(p.paid_at)}${p.reference ? ` &middot; ${esc(p.reference)}` : ''}</span><span>${money(p.amount, p.currency)}</span></div>`).join('')}</div>` : ''}
     </div>` : `
     <div class="st-empty" style="padding:48px 24px; text-align:center;">
       <div style="font-weight:600; margin-bottom:6px;">No plan assigned yet</div>
       <div style="color:var(--text-muted); font-size:0.85rem;">Plans, prices and billing periods will appear here once your subscription is set up.</div>
     </div>`}
   `;
+  window.lucide?.createIcons({ root: target });
 }
 
 // =========================================================================
