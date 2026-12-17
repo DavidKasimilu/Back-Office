@@ -26,8 +26,8 @@ All tables carry `shop_id`. Everyone in a shop can read its rows; only administr
 | Service areas | `store_service_areas` | writes; delete | not used | Saved (Phase 3) |
 | KOT / BOT groups, KOT notes | `kot_groups`, `kot_notes` | writes | not used | Saved (Phase 2) |
 | Cash drawer reasons | `drawer_reasons` | writes | not used (POS has its own cash in/out reasons) | Saved (Phase 2) |
-| Software setup | `store_settings.software_setup` | writes | fetched, not acted on | Saved (Phase 3) |
-| Print QR code in receipt | `store_settings.qr_receipt_config` | writes | fetched, not acted on | Saved (Phase 3) |
+| Software setup | `store_settings.software_setup` | writes | Auto-print receipt (off = no auto print) and sync interval act; sound, PIN-per-sale, low-stock number not used yet | Partly live (Phase 3) |
+| Print QR code in receipt | `store_settings.qr_receipt_config` | writes + live preview | prints on POS receipts (ESC/POS and HTML), shows in BO receipt viewer, in emailed receipts | Live (Phase 3) |
 | Email notification settings | `store_settings.email_notifications_config` | writes | n/a | Saved (Phase 4) |
 | Addon apps | `store_addons` | shows "Coming soon" | n/a | Not built (Phase 5) |
 | Subscription | `store_settings.subscription_*` | read-only display | n/a | Empty until the Developer dashboard writes it |

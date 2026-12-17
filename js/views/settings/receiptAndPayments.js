@@ -6,6 +6,7 @@ import { Modal } from '../../components/Modal.js';
 import { renderDataTable } from '../../components/DataTable.js';
 import { Toast } from '../../components/Toast.js';
 import { scoped } from '../../tenant.js';
+import { makeQr, qrSvg, qrContent, QR_MAX_BYTES } from '../../components/qr.js';
 
 const esc = (v) =>
   String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,7 +33,7 @@ export async function renderQrReceiptPane(target, settingsRow) {
     <div class="settings-pane-header">
       <h2>Print QR code in receipt</h2>
     </div>
-    <div class="notice-bar" style="margin:16px 24px 0;"><i data-lucide="info"></i><span>These settings are saved for the shop. Receipts will print the QR code in a coming update.</span></div>
+    <div class="notice-bar" style="margin:16px 24px 0;"><i data-lucide="info"></i><span>When enabled, the QR code prints on POS receipts, shows on the receipt in Back Office and is included in emailed receipts. Use <code>{receipt_no}</code> in the link to point each receipt to its own page. The KRA eTIMS option uses the sale's own eTIMS link once eTIMS is connected, and the link below until then.</span></div>
     <div style="display:flex; gap:24px; padding:24px; flex-wrap:wrap;">
       <form id="form-qr-receipt" style="flex:1; min-width:300px; max-width:500px;">
         <div class="form-group">
@@ -52,8 +53,9 @@ export async function renderQrReceiptPane(target, settingsRow) {
         </div>
 
         <div class="form-group">
-          <label>Custom URL (if selected above)</label>
-          <input type="text" name="custom_url" value="${esc(qrCfg.custom_url || '')}" placeholder="https://yourstore.co.ke/verify" />
+          <label>Link the QR code opens</label>
+          <input type="text" name="custom_url" value="${esc(qrCfg.custom_url || '')}" placeholder="https://yourstore.co.ke/r/{receipt_no}" />
+          <div id="qr-url-msg" style="font-size:.75rem;margin-top:4px;color:var(--text-muted);">Must start with https:// (or http://) and be under ${QR_MAX_BYTES} characters.</div>
         </div>
 
         <div class="form-row row">
@@ -76,24 +78,51 @@ export async function renderQrReceiptPane(target, settingsRow) {
 
       <div class="paper" style="width:240px; border-style:dashed; border-color:var(--paper-line); border-radius:8px; padding:20px; text-align:center; height:fit-content;">
         <div class="paper-muted" style="font-size:0.7rem; margin-bottom:10px; font-family:monospace;">RECEIPT QR PREVIEW</div>
-        <div style="width:120px; height:120px; margin:0 auto 10px; border:2px solid var(--paper-ink); display:flex; align-items:center; justify-content:center; background:var(--paper);">
-          <i data-lucide="qr-code" style="width:84px; height:84px; color:var(--paper-ink);"></i>
-        </div>
+        <div id="qr-prev-code" style="margin:0 auto 10px; display:flex; align-items:center; justify-content:center; min-height:96px;"></div>
         <div id="qr-prev-caption" style="font-family:monospace; font-size:0.75rem; color:var(--paper-ink);">${esc(qrCfg.label_text || '')}</div>
       </div>
     </div>
   `;
 
-  target.querySelector('#form-qr-receipt').onsubmit = async (e) => {
+  const form = target.querySelector('#form-qr-receipt');
+  const SAMPLE = { receipt_no: 'SAMPLE-0001', id: 'sample' };
+  const readCfg = () => {
+    const fd = new FormData(form);
+    return { enabled: fd.get('enabled') === 'on', qr_type: fd.get('qr_type'), custom_url: String(fd.get('custom_url') || '').trim(),
+      label_text: fd.get('label_text'), qr_size: parseInt(fd.get('qr_size'), 10) || 120 };
+  };
+  const refreshPreview = () => {
+    const c = readCfg();
+    const url = qrContent({ ...c, enabled: true }, SAMPLE);   // preview even while switched off
+    const qr = url ? makeQr(url) : null;
+    const box = target.querySelector('#qr-prev-code');
+    box.innerHTML = qr ? qrSvg(qr, c.qr_size) : '<span class="paper-muted" style="font-size:.75rem;">Enter a valid link to see the code</span>';
+    target.querySelector('#qr-prev-caption').textContent = c.label_text || '';
+    const msg = target.querySelector('#qr-url-msg');
+    if (c.custom_url && !url) { msg.textContent = 'This link is not valid: it must start with https:// and fit in a QR code.'; msg.style.color = 'var(--danger, #c0392b)'; }
+    else if (c.enabled && !c.custom_url && c.qr_type !== 'etims_or_url') { msg.textContent = 'Add the link the QR code should open, or no code will print.'; msg.style.color = 'var(--danger, #c0392b)'; }
+    else { msg.textContent = `Must start with https:// (or http://) and be under ${QR_MAX_BYTES} characters.`; msg.style.color = 'var(--text-muted)'; }
+  };
+  form.addEventListener('input', refreshPreview);
+  form.addEventListener('change', refreshPreview);
+  refreshPreview();
+
+  form.onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
     const qr_receipt_config = {
       enabled: fd.get('enabled') === 'on',
       qr_type: fd.get('qr_type'),
-      custom_url: fd.get('custom_url'),
+      custom_url: String(fd.get('custom_url') || '').trim(),
       label_text: fd.get('label_text'),
-      qr_size: parseInt(fd.get('qr_size')) || 120,
+      qr_size: parseInt(fd.get('qr_size'), 10) || 120,
     };
+    if (qr_receipt_config.custom_url && !qrContent({ ...qr_receipt_config, enabled: true }, SAMPLE)) {
+      Toast.error('The link must start with https:// and be short enough for a QR code.'); return;
+    }
+    if (qr_receipt_config.enabled && !qr_receipt_config.custom_url && qr_receipt_config.qr_type !== 'etims_or_url') {
+      Toast.error('Add the link the QR code should open.'); return;
+    }
 
     const { error } = await supabase
       .from('store_settings')

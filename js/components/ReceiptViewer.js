@@ -16,6 +16,7 @@ import { canPerformAction } from './permissions.js';
 import { kebabHtml, bindKebabs } from './Kebab.js';
 import { mountFilterSelect } from './FilterSelect.js';
 import { shortDate, clock } from './format.js';
+import { makeQr, qrSvg, qrContent } from './qr.js';
 
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = (n) => (Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -190,8 +191,18 @@ export async function openReceiptDetail(orderId, opts = {}) {
       </div>`;
   };
 
+  // Business settings > Print QR code in receipt (shown only when switched on and a valid link exists)
+  let qrBlock = '';
+  try {
+    const { data: ss } = await supabase.from('store_settings').select('qr_receipt_config').eq('shop_id', order.shop_id || globalState.activeShopId).maybeSingle();
+    const cfg = ss?.qr_receipt_config;
+    const url = qrContent(cfg, order);
+    const qr = url ? makeQr(url) : null;
+    if (qr) qrBlock = `<div class="rcpt-qr" style="text-align:center;margin:14px 0 4px;">${qrSvg(qr, Number(cfg.qr_size) || 120)}${cfg.label_text ? `<div style="font-size:.75rem;margin-top:4px;">${esc(cfg.label_text)}</div>` : ''}</div>`;
+  } catch { /* the receipt still shows without it */ }
+
   const paintReceipt = (tpl) => {
-    body.innerHTML = tpl === 'professional' ? professionalHtml() : modernHtml();
+    body.innerHTML = (tpl === 'professional' ? professionalHtml() : modernHtml()) + qrBlock;
     body.scrollTop = 0;
   };
   paintReceipt('modern');                 // Modern is what opens by default

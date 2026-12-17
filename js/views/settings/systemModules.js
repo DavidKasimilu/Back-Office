@@ -288,7 +288,7 @@ export async function renderSoftwareSetupPane(target, settingsRow) {
     <div class="settings-pane-header">
       <h2>Software setup</h2>
     </div>
-    ${PENDING_NOTE('These preferences are saved for the shop.')}
+    <div class="notice-bar" style="margin:0 24px 16px;"><i data-lucide="info"></i><span>Live in the POS app: Auto-print receipt (switching it off stops automatic printing) and Offline sync interval. Sound effects, Require PIN per sale and the low stock number are saved but not used yet.</span></div>
     <form id="form-software-setup" style="padding:0 24px 24px; max-width:560px;">
       <div class="form-group">
         <label style="display:flex; align-items:center; justify-content:space-between; cursor:pointer;">
@@ -329,8 +329,8 @@ export async function renderSoftwareSetupPane(target, settingsRow) {
       auto_print_receipt: fd.get('auto_print_receipt') === 'on',
       sound_effects: fd.get('sound_effects') === 'on',
       require_pin_per_sale: fd.get('require_pin_per_sale') === 'on',
-      low_stock_alert_threshold: parseInt(fd.get('low_stock_alert_threshold')) || 5,
-      offline_sync_interval_sec: parseInt(fd.get('offline_sync_interval_sec')) || 30,
+      low_stock_alert_threshold: (Number.isFinite(parseInt(fd.get('low_stock_alert_threshold'), 10)) ? Math.max(0, parseInt(fd.get('low_stock_alert_threshold'), 10)) : 5),
+      offline_sync_interval_sec: Math.min(600, Math.max(10, parseInt(fd.get('offline_sync_interval_sec'), 10) || 30)),
     };
 
     const { error } = await supabase
