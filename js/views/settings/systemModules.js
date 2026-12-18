@@ -39,15 +39,17 @@ export async function renderBillingPane(target, settingsRow) {
   target.innerHTML = '<div class="settings-pane-header"><h2>Billing &amp; subscriptions</h2></div><div class="st-empty" style="padding:48px 24px;text-align:center;">Loading...</div>';
 
   // Set by the developers (Developer dashboard). Read-only here: a business sees its own plan, never anyone else's.
-  let sub = null, state = null, seats = [], payments = [];
+  let sub = null, state = null, seats = [], payments = [], periods = [];
   try {
-    const [s1, s2, s3, s4] = await Promise.all([
+    const [s1, s2, s3, s4, s5] = await Promise.all([
       supabase.from('platform_subscriptions').select('*').maybeSingle(),
       supabase.rpc('my_billing_state'),
       supabase.from('platform_seats').select('device_name, last_seen_at, revoked_at').is('revoked_at', null),
       supabase.from('platform_payments').select('amount, currency, source, status, paid_at, period_from, period_to, reference').order('created_at', { ascending: false }).limit(10),
+      supabase.from('platform_pricing_periods').select('months, discount_percent, mode').eq('active', true).order('months'),
     ]);
     sub = s1.data || null; state = s2.data || null; seats = s3.data || []; payments = s4.data || [];
+    periods = (s5.data || []).filter((p) => !sub || p.mode === sub.mode);
   } catch (e) { /* the empty state below is shown */ }
 
   const STATE_TEXT = {
@@ -74,6 +76,14 @@ export async function renderBillingPane(target, settingsRow) {
         <div class="kpi-meta">Devices in use: ${seats.length} of ${sub.devices_allowed}<br>Billing period: ${sub.period_months} month${sub.period_months === 1 ? '' : 's'}
           <br>${sub.status === 'trial' ? `Trial ends: ${fmtDate(sub.trial_ends_at)}` : `Paid until: ${fmtDate(sub.current_period_end)}`}<br>Paid via: ${esc(SOURCE[sub.source] || sub.source)}</div>
       </div>
+      ${sub.source !== 'complimentary' && state?.state !== 'suspended' && state?.state !== 'cancelled' ? `<div class="kpi-card" style="max-width:460px;">
+        <div class="kpi-header"><span class="kpi-label">Pay with Paystack</span></div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
+          <select id="bill-months" class="form-control" style="max-width:200px;">${(periods.length ? periods : [{ months: sub.period_months || 1 }]).map((p) => `<option value="${p.months}"${p.months === sub.period_months ? ' selected' : ''}>${p.months} month${p.months === 1 ? '' : 's'}${p.discount_percent ? ` (${Number(p.discount_percent)}% off)` : ''}</option>`).join('')}</select>
+          <button class="btn btn-primary btn-sm" id="bill-pay" type="button">Pay now</button>
+        </div>
+        <div class="kpi-meta" id="bill-quote" style="margin-top:8px;"></div>
+      </div>` : ''}
       ${seats.length ? `<div style="max-width:460px;"><div style="font-weight:600;margin-bottom:6px;">Signed-in devices</div>
         ${seats.map((d) => `<div class="row-between" style="padding:6px 0;border-bottom:1px solid rgba(128,128,128,.25);"><span>${esc(d.device_name || 'POS')}</span><span style="color:var(--text-muted);font-size:.8rem;">last active ${fmtDate(d.last_seen_at)}</span></div>`).join('')}
         <div style="color:var(--text-muted);font-size:.8rem;margin-top:6px;">When one more device than you pay for signs in, the one used longest ago is signed out.</div></div>` : ''}
@@ -86,6 +96,26 @@ export async function renderBillingPane(target, settingsRow) {
     </div>`}
   `;
   window.lucide?.createIcons({ root: target });
+
+  // Pay now: the amount is worked out by the server, this only shows it and sends the person to Paystack.
+  const monthsEl = target.querySelector('#bill-months'), quoteEl = target.querySelector('#bill-quote'), payBtn = target.querySelector('#bill-pay');
+  if (monthsEl && payBtn) {
+    const showQuote = async () => {
+      quoteEl.textContent = '';
+      const { data, error } = await supabase.rpc('my_billing_quote', { p_months: Number(monthsEl.value) });
+      quoteEl.textContent = error || !data ? '' : `Total: ${money(data.total, data.currency)}`;
+    };
+    monthsEl.addEventListener('change', showQuote);
+    showQuote();
+    payBtn.addEventListener('click', async () => {
+      payBtn.disabled = true;
+      try {
+        const { data, error } = await supabase.functions.invoke('paystack-checkout', { body: { action: 'init', months: Number(monthsEl.value), return_url: window.location.href.split('#')[0] } });
+        if (error || data?.error || !data?.url) throw new Error(data?.error || 'Could not start the payment. Try again.');
+        window.location.href = data.url;
+      } catch (e) { Toast.error(e.message || 'Could not start the payment.'); payBtn.disabled = false; }
+    });
+  }
 }
 
 // =========================================================================
