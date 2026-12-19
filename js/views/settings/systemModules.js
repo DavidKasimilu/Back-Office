@@ -57,8 +57,11 @@ export async function renderBillingPane(target, settingsRow) {
     read_only: ['EXPIRED', 'badge-red'], suspended: ['SUSPENDED', 'badge-red'], cancelled: ['CANCELLED', 'badge-red'],
   };
   const st = state && STATE_TEXT[state.state];
-  const SOURCE = { paystack: 'Online (Paystack)', cash: 'Paid directly', complimentary: 'Complimentary' };
-  const money = (n, c) => `${Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })} ${esc(c || '')}`.trim();
+  const SOURCE = { paystack: 'Online payment', cash: 'Paid directly', complimentary: 'Complimentary' };
+  const money = (n, c) => {
+    const whole = ['TZS', 'UGX', 'RWF'].includes(String(c || '').toUpperCase());   // these currencies have no cents
+    return `${Number(n || 0).toLocaleString(undefined, whole ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${esc(c || '')}`.trim();
+  };
 
   target.innerHTML = `
     <div class="settings-pane-header">
@@ -77,7 +80,7 @@ export async function renderBillingPane(target, settingsRow) {
           <br>${sub.status === 'trial' ? `Trial ends: ${fmtDate(sub.trial_ends_at)}` : `Paid until: ${fmtDate(sub.current_period_end)}`}<br>Paid via: ${esc(SOURCE[sub.source] || sub.source)}</div>
       </div>
       ${sub.source !== 'complimentary' && state?.state !== 'suspended' && state?.state !== 'cancelled' ? `<div class="kpi-card" style="max-width:460px;">
-        <div class="kpi-header"><span class="kpi-label">Pay with Paystack</span></div>
+        <div class="kpi-header"><span class="kpi-label">Pay online</span></div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px;">
           <select id="bill-months" class="form-control" style="max-width:200px;">${(periods.length ? periods : [{ months: sub.period_months || 1 }]).map((p) => `<option value="${p.months}"${p.months === sub.period_months ? ' selected' : ''}>${p.months} month${p.months === 1 ? '' : 's'}${p.discount_percent ? ` (${Number(p.discount_percent)}% off)` : ''}</option>`).join('')}</select>
           <button class="btn btn-primary btn-sm" id="bill-pay" type="button">Pay now</button>
@@ -97,23 +100,64 @@ export async function renderBillingPane(target, settingsRow) {
   `;
   window.lucide?.createIcons({ root: target });
 
-  // Pay now: the amount is worked out by the server, this only shows it and sends the person to Paystack.
+  // Pay now: the server works out every amount. Online payments are taken in US dollars, so before sending the person
+  // to the payment page we show what they owe in their own currency and the dollar amount that will be charged.
   const monthsEl = target.querySelector('#bill-months'), quoteEl = target.querySelector('#bill-quote'), payBtn = target.querySelector('#bill-pay');
   if (monthsEl && payBtn) {
+    let quote = null;
     const showQuote = async () => {
-      quoteEl.textContent = '';
+      quoteEl.textContent = ''; quote = null;
       const { data, error } = await supabase.rpc('my_billing_quote', { p_months: Number(monthsEl.value) });
-      quoteEl.textContent = error || !data ? '' : `Total: ${money(data.total, data.currency)}`;
+      if (error || !data) return;
+      quote = data;
+      quoteEl.textContent = `Total: ${money(data.total, data.currency)}`;
     };
     monthsEl.addEventListener('change', showQuote);
     showQuote();
+
+    const start = async (expectUsd) => {
+      const { data, error } = await supabase.functions.invoke('paystack-checkout', { body: { action: 'init', months: Number(monthsEl.value), expect_usd: expectUsd, return_url: window.location.href.split('#')[0] } });
+      let out = data;
+      if (error && typeof error.context?.json === 'function') out = await error.context.json().catch(() => null);   // the reply body of a 4xx
+      if (out?.changed) { await showQuote(); confirmUsd(out); return; }
+      if (error || out?.error || !out?.url) throw new Error(out?.error || 'Could not start the payment. Try again.');
+      window.location.href = out.url;
+    };
+    const confirmUsd = (q) => {
+      const usd = Number(q.charge_total ?? q.charge_amount);
+      const same = String(q.charge_currency || 'USD') === String(q.currency);
+      Modal.open({
+        title: 'Confirm your payment', width: 420,
+        content: `
+          <div style="display:grid;gap:12px;">
+            ${q.changed ? '<div class="notice-bar"><i data-lucide="info"></i><span>The exchange rate changed, so the amount is updated.</span></div>' : ''}
+            <div class="row-between"><span>Subscription total</span><b>${money(q.total ?? q.amount, q.currency)}</b></div>
+            ${same ? '' : `<div class="row-between"><span>You will be charged</span><b style="font-size:1.15rem;">${money(usd, 'USD')}</b></div>
+            <div style="color:var(--text-muted);font-size:.85rem;">Online payments are processed in US dollars. 1 USD = ${money(q.usd_rate, q.currency)}. Your bank or card may show a small difference.</div>`}
+            <div class="row" style="gap:8px;justify-content:flex-end;margin-top:4px;">
+              <button type="button" class="btn btn-outline" id="pay-cancel">Cancel</button>
+              <button type="button" class="btn btn-primary" id="pay-go">Proceed to payment</button>
+            </div>
+          </div>`,
+        onOpen: () => {
+          const c = document.getElementById('global-modal');
+          c.querySelector('#pay-cancel').onclick = () => Modal.close();
+          const go = c.querySelector('#pay-go');
+          go.onclick = async () => {
+            go.disabled = true; go.textContent = 'Opening...';
+            try { await start(usd); } catch (e) { Toast.error(e.message || 'Could not start the payment.'); go.disabled = false; go.textContent = 'Proceed to payment'; }
+          };
+        },
+      });
+    };
     payBtn.addEventListener('click', async () => {
       payBtn.disabled = true;
       try {
-        const { data, error } = await supabase.functions.invoke('paystack-checkout', { body: { action: 'init', months: Number(monthsEl.value), return_url: window.location.href.split('#')[0] } });
-        if (error || data?.error || !data?.url) throw new Error(data?.error || 'Could not start the payment. Try again.');
-        window.location.href = data.url;
-      } catch (e) { Toast.error(e.message || 'Could not start the payment.'); payBtn.disabled = false; }
+        if (!quote) await showQuote();
+        if (!quote) throw new Error('Could not work out the amount. Try again.');
+        confirmUsd(quote);
+      } catch (e) { Toast.error(e.message || 'Could not start the payment.'); }
+      finally { payBtn.disabled = false; }
     });
   }
 }

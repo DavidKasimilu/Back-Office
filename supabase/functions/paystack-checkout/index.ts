@@ -1,5 +1,6 @@
 // Paystack payments for QuickSell subscriptions.
 //
+//   action "quote"   shows what a business owes (its own currency) and what Paystack will charge (always USD). Creates nothing.
 //   action "init"    a business admin (Back Office) or a developer (dashboard) gets a Paystack pay link. The server works out the price.
 //   action "status"  a developer checks which secrets are set (never shows them)
 //   action "renew"   the daily schedule charges saved cards that are about to expire (header x-cron-secret)
@@ -70,17 +71,23 @@ async function caller(req: Request) {
   return info ? { id: data.user.id, ...info } : null;
 }
 
+// Money rules: the business owes its price in its own currency (KES or TZS); Paystack is always charged in USD.
+// The USD amount is worked out here from the saved exchange rates, never taken from the browser.
+const priceView = (p: any) => ({ amount: p.total, currency: p.currency, charge_amount: p.charge_total, charge_currency: p.charge_currency, usd_rate: p.usd_rate,
+  months: p.months, devices: p.devices, mode: p.mode });
+
 // Works out the price on the server, records a pending payment, asks Paystack for a pay link.
 async function startPayment(org: string, months: number | null, kind: 'QS' | 'RN', extra: Record<string, unknown> = {}) {
   const { data: price, error } = await admin.rpc('platform_compute_price', { p_org: org, p_months: months, p_devices: null });
   if (error) throw new Error(error.message);
-  if (!(price.total >= 1)) throw new Error('There is nothing to pay for this period.');
+  if (!(price.total >= 1) || !(price.charge_total >= 1)) throw new Error('There is nothing to pay for this period.');
   const email = await admin.rpc('platform_org_email', { p_org: org }).then((r) => r.data as string | null);
   if (!email) throw new Error('This business has no email address to send the receipt to.');
   const reference = `${kind}-${org.slice(0, 8)}-${Date.now().toString(36)}`;
-  const { error: pe } = await admin.rpc('platform_create_pending', { p_org: org, p_reference: reference, p_amount: price.total, p_currency: price.currency, p_months: price.months, p_devices: price.devices, p_note: kind === 'RN' ? 'Automatic renewal' : null });
+  const { error: pe } = await admin.rpc('platform_create_pending', { p_org: org, p_reference: reference, p_amount: price.total, p_currency: price.currency, p_months: price.months, p_devices: price.devices, p_note: kind === 'RN' ? 'Automatic renewal' : null,
+    p_charge_amount: price.charge_total, p_charge_currency: price.charge_currency, p_fx: { base_currency: price.base_currency, base_total: price.base_total, usd_rate: price.usd_rate } });
   if (pe) throw new Error(pe.message);
-  return { price, email, reference, body: { email, amount: Math.round(price.total * 100), currency: price.currency, reference,
+  return { price, email, reference, body: { email, amount: Math.round(price.charge_total * 100), currency: price.charge_currency, reference,
     metadata: { organization_id: org, months: price.months, devices: price.devices, mode: price.mode, ...extra } } };
 }
 
@@ -117,12 +124,28 @@ Deno.serve(async (req) => {
       return reply({ test: !!SECRETS.test, live: !!SECRETS.live, cron: !!CRON_SECRET });
     }
 
+    if (action === 'quote') {
+      let org: string | null = null;
+      if (who.developer) org = String(body.organization_id ?? '') || null;
+      else if (who.is_admin) org = who.organization_id;
+      if (!org) return fail('Not allowed.', 403);
+      const { data: price, error } = await admin.rpc('platform_compute_price', { p_org: org, p_months: body.months ? Number(body.months) : null, p_devices: null });
+      if (error) throw new Error(error.message);
+      return reply(priceView(price));
+    }
+
     if (action === 'init') {
       let org: string | null = null;
       if (who.developer) org = String(body.organization_id ?? '') || null;
       else if (who.is_admin) org = who.organization_id;
       if (!org) return fail('Not allowed.', 403);
       const months = body.months ? Number(body.months) : null;
+      // The person confirmed an amount in the modal. If the rates changed since, ask them to look again.
+      if (body.expect_usd != null) {
+        const { data: now, error: qe } = await admin.rpc('platform_compute_price', { p_org: org, p_months: months, p_devices: null });
+        if (qe) throw new Error(qe.message);
+        if (Math.abs(Number(now.charge_total) - Number(body.expect_usd)) > 0.005) return reply({ error: 'The exchange rate changed. Please check the new amount.', changed: true, ...priceView(now) }, 409);
+      }
       const p = await startPayment(org, months, 'QS');
       const callback = String(body.return_url ?? '') || CALLBACK;
       const { ok, json } = await paystack(p.price.mode, '/transaction/initialize', { method: 'POST', body: JSON.stringify({ ...p.body, callback_url: callback }) });
@@ -130,7 +153,7 @@ Deno.serve(async (req) => {
         await admin.rpc('platform_fail_payment', { p_reference: p.reference, p_mode: p.price.mode, p_raw: json ?? {} });
         return fail(json?.message ?? 'Paystack could not start the payment.', 502);
       }
-      return reply({ url: json.data.authorization_url, reference: p.reference, amount: p.price.total, currency: p.price.currency, mode: p.price.mode });
+      return reply({ url: json.data.authorization_url, reference: p.reference, ...priceView(p.price) });
     }
 
     return fail('Unknown action.');
