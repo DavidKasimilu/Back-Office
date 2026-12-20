@@ -136,11 +136,25 @@ export async function renderQrReceiptPane(target, settingsRow) {
 // =========================================================================
 // 3. PAYMENT TYPES
 // =========================================================================
+// The three payment methods the POS has built in. Keys match what the POS saves on a sale (payments.payment_method).
+const POS_METHODS = [
+  { key: 'cash', icon: 'banknote', title: 'Cash', desc: 'Take cash and give change.' },
+  { key: 'mpesa', icon: 'smartphone', title: 'Mobile Money', desc: 'M-PESA and other mobile money, saved with a reference.' },
+  { key: 'card', icon: 'credit-card', title: 'Card', desc: 'Card payments taken on a card machine, saved with a reference.' },
+];
+
 export async function renderPaymentTypesPane(target) {
   target.innerHTML = `
     <div class="settings-pane-header row-between">
       <div>
         <h2>Payment types</h2>
+        <p style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">Choose what your cashiers can accept, and keep your Till / Paybill details.</p>
+      </div>
+    </div>
+    <div id="pos-methods-card" style="padding:0 24px 8px;"></div>
+    <div class="settings-pane-header row-between" style="margin-top:8px;">
+      <div>
+        <h3 style="font-size:1rem;">Payment channel details</h3>
         <p style="font-size:0.8rem; color:var(--text-muted); margin-top:2px;">Configure Cash, M-PESA Till/Paybill, Card, and Bank channels.</p>
       </div>
       <button class="btn btn-primary btn-sm" id="btn-add-payment-method">
@@ -149,6 +163,50 @@ export async function renderPaymentTypesPane(target) {
     </div>
     <div id="settings-payments-table"></div>
   `;
+
+  // ---- which methods the POS devices of this shop offer (store_settings.payment_methods; all on until switched off) ----
+  async function paintPosMethods() {
+    const box = target.querySelector('#pos-methods-card');
+    const shopId = globalState.activeShopId;
+    let on = { cash: true, mpesa: true, card: true };
+    if (shopId) {
+      const { data, error } = await supabase.from('store_settings').select('payment_methods').eq('shop_id', shopId).maybeSingle();
+      if (error) {
+        box.innerHTML = `<div class="notice-bar"><i data-lucide="info"></i><span>Payment method switches are not available yet. Run supabase/migrations/20261230_email_addon_and_payment_methods.sql in Supabase first.</span></div>`;
+        return;
+      }
+      on = { ...on, ...(data?.payment_methods || {}) };
+    }
+    box.innerHTML = `
+      <h3 style="font-size:1rem; margin:0 0 2px;">Accepted on POS devices</h3>
+      <div class="st-card-sub" style="margin-bottom:6px;">Switch off a method you do not use and it disappears from the payment screen of every POS device signed in to <strong>${esc(globalState.activeShop?.name || 'this shop')}</strong>. At least one must stay on.</div>
+      ${POS_METHODS.map((m) => `
+        <div class="st-row">
+          <div class="st-row-icon"><i data-lucide="${m.icon}"></i></div>
+          <div class="st-row-body"><div class="st-row-title">${esc(m.title)}</div><div class="st-row-desc">${esc(m.desc)}</div></div>
+          <div class="st-row-side"><label class="qs-switch" title="${esc(m.title)}"><input type="checkbox" data-pm="${m.key}" ${on[m.key] !== false ? 'checked' : ''} /><span class="qs-slider"></span></label></div>
+        </div>`).join('')}`;
+    if (window.lucide) window.lucide.createIcons({ root: box });
+
+    box.querySelectorAll('[data-pm]').forEach((input) => {
+      input.onchange = async () => {
+        const next = { ...on, [input.dataset.pm]: input.checked };
+        if (!POS_METHODS.some((m) => next[m.key] !== false)) {
+          input.checked = true;
+          Toast.error('Keep at least one payment method on, or cashiers cannot take payment.');
+          return;
+        }
+        box.querySelectorAll('[data-pm]').forEach((i) => { i.disabled = true; });
+        const { error } = await supabase.from('store_settings')
+          .upsert([{ shop_id: shopId, payment_methods: next, updated_at: new Date().toISOString() }], { onConflict: 'shop_id' });
+        box.querySelectorAll('[data-pm]').forEach((i) => { i.disabled = false; });
+        if (error) { input.checked = !input.checked; Toast.error(error.message); return; }
+        on = next;
+        Toast.success('Saved. POS devices pick this up within a couple of minutes.');
+      };
+    });
+  }
+  await paintPosMethods();
 
   async function loadPayments() {
     let query = supabase.from('store_payment_methods').select('*').order('created_at');

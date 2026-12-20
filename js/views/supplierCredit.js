@@ -1,3 +1,4 @@
+import { isEmailEnabled } from '../components/addons.js';
 import { errorState, loadingState } from '../components/States.js';
 import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
@@ -85,7 +86,7 @@ export async function mount(container) {
       columns: [
         { label: 'Supplier Name', key: 'name', render: (val) => `<strong>${val}</strong>` },
         { label: 'Phone', key: 'phone', render: (p) => p || '-' },
-        { label: 'Email', key: 'email', render: (e) => e || '-' },
+        ...(isEmailEnabled() ? [{ label: 'Email', key: 'email', render: (e) => e || '-' }] : []),
         { 
           label: 'Outstanding Credit Balance', 
           key: 'balance', 

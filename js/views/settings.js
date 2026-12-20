@@ -1,3 +1,4 @@
+import { isEmailEnabled } from '../components/addons.js';
 import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
 import { hasRight } from '../components/permissions.js';
@@ -229,7 +230,9 @@ export async function mount(container, _tab, queryParams = null) {
       case 'design-receipt': paneCleanup = await renderReceiptDesignerPane(pane, c); break;
       case 'qr-receipt': await renderQrReceiptPane(pane, settingsRow); break;
       case 'software-setup': await renderSoftwareSetupPane(pane, settingsRow); break;
-      case 'email-notifications': await renderEmailNotificationsPane(pane, settingsRow); break;
+      case 'email-notifications':
+        if (!isEmailEnabled()) { pane.innerHTML = '<h2 class="st-card-title">Email notification settings</h2><div class="st-empty">Email is not enabled for your business. Contact QuickSell support to add it.</div>'; break; }
+        await renderEmailNotificationsPane(pane, settingsRow); break;
       case 'addon-apps': await renderAddonAppsPane(pane); break;
       default: break;
     }

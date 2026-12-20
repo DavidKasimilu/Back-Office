@@ -8,6 +8,7 @@ import { globalState } from '../state.js';
 import { Toast } from '../components/Toast.js';
 import { scoped } from '../tenant.js';
 import { esc } from '../components/format.js';
+import { isEmailEnabled } from '../components/addons.js';
 import { createPager } from '../components/Pager.js';
 import { parseCsv, norm, downloadCsv } from '../components/csv.js';
 
@@ -81,7 +82,7 @@ async function mountList(container) {
     { key: 'name', label: 'Customer name', def: true, cell: (c) => esc(c.name) },
     { key: 'code', label: 'Code', def: true, cell: (c) => esc(c.code || '–') },
     { key: 'shop', label: 'Registered shop', def: false, cell: (c) => esc(shops.get(c.shop_id) || '–') },
-    { key: 'contacts', label: 'Contacts', def: true, cell: (c) => ((c.phone || c.email) ? `${esc(c.phone || '')}${c.phone && c.email ? '<br>' : ''}${esc(c.email || '')}` : '–') },
+    { key: 'contacts', label: 'Contacts', def: true, cell: (c) => { const mail = isEmailEnabled() ? c.email : ''; return ((c.phone || mail) ? `${esc(c.phone || '')}${c.phone && mail ? '<br>' : ''}${esc(mail || '')}` : '–'); } },
     { key: 'address', label: 'Address', def: false, cell: (c) => esc(c.address || '–') },
     { key: 'outstanding', label: 'Outstanding', def: true, cell: (c) => (Number(c.credit_balance) > 0 ? `${esc(currency)} ${money(c.credit_balance)}` : 'N/A') },
     { key: 'program', label: 'Loyalty programme', def: true, cell: (c) => esc(cap(c.loyalty_tier) || 'N/A') },
@@ -219,8 +220,8 @@ async function mountList(container) {
     const rows = matching();
     if (!rows.length) { Toast.error('There are no customers to export.'); return; }
     downloadCsv('customers.csv', [
-      ['Customer name', 'Code', 'Phone', 'Email', 'Address', 'Outstanding', 'Loyalty programme', 'Available points', 'Last visit date', 'Status'],
-      ...rows.map((c) => [c.name, c.code || '', c.phone || '', c.email || '', c.address || '', Number(c.credit_balance || 0), cap(c.loyalty_tier), Number(c.loyalty_points || 0),
+      ['Customer name', 'Code', 'Phone', ...(isEmailEnabled() ? ['Email'] : []), 'Address', 'Outstanding', 'Loyalty programme', 'Available points', 'Last visit date', 'Status'],
+      ...rows.map((c) => [c.name, c.code || '', c.phone || '', ...(isEmailEnabled() ? [c.email || ''] : []), c.address || '', Number(c.credit_balance || 0), cap(c.loyalty_tier), Number(c.loyalty_points || 0),
         visits.get(c.id) ? fmtDate(visits.get(c.id)) : '', c.is_active === false ? 'Inactive' : 'Active']),
     ]);
     exportMenu.classList.add('hidden');
@@ -291,7 +292,7 @@ async function mountForm(container, formId) {
         ${mfield('Customer name', `<input type="text" name="name" placeholder=" " maxlength="120" value="${esc(customer?.name || '')}" required />`)}
         ${mfield('Code', `<input type="text" name="code" placeholder=" " maxlength="30" value="${esc(customer?.code ?? nextCode)}" />`)}
         ${mfield('Phone number', `<input type="tel" name="phone" placeholder=" " maxlength="40" value="${esc(customer?.phone || '')}" />`)}
-        ${mfield('Email address', `<input type="email" name="email" placeholder=" " maxlength="120" value="${esc(customer?.email || '')}" />`)}
+        ${isEmailEnabled() ? mfield('Email address', `<input type="email" name="email" placeholder=" " maxlength="120" value="${esc(customer?.email || '')}" />`) : ''}
         ${mfield('Address', `<input type="text" name="address" placeholder=" " maxlength="200" value="${esc(customer?.address || '')}" />`)}
         ${mfield(`Credit limit (${esc(currency)})`, `<input type="number" name="credit_limit" step="0.01" min="0" placeholder=" " value="${esc(customer?.credit_limit ?? 0)}" />`)}
         ${mfield('Loyalty programme tier', `<select name="loyalty_tier">
@@ -321,7 +322,7 @@ async function mountForm(container, formId) {
       name,
       code: f.code.value.trim() || null,
       phone: f.phone.value.trim() || null,
-      email: f.email.value.trim() || null,
+      ...(f.email ? { email: f.email.value.trim() || null } : {}),   // no email field = the Email add-on is off: leave the saved address alone
       address: f.address.value.trim() || null,
       credit_limit: parseFloat(f.credit_limit.value) || 0,
       loyalty_tier: f.loyalty_tier.value || 'bronze',
@@ -365,6 +366,8 @@ const TEMPLATE = [
   ['Customer name', 'Code', 'Phone', 'Email', 'Address'],
   ['Jane Wanjiku', '001', '0712345678', 'jane@example.com', 'Nairobi'],
 ];
+// the same template without the Email column, for a business that has the Email add-on off
+const TEMPLATE_NO_EMAIL = TEMPLATE.map((r) => r.filter((_, i) => i !== 3));
 
 async function mountImport(container) {
   setTitle('Import customers');
@@ -398,7 +401,7 @@ async function mountImport(container) {
     container.querySelector('#imp-hint').innerHTML = `<b>${esc(f.name)}</b> is ready to upload`;
     uploadBtn.disabled = false;
   };
-  container.querySelectorAll('[data-template]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); downloadCsv('customers-template.csv', TEMPLATE); }; });
+  container.querySelectorAll('[data-template]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); downloadCsv('customers-template.csv', isEmailEnabled() ? TEMPLATE : TEMPLATE_NO_EMAIL); }; });
   drop.onclick = () => input.click();
   drop.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } };
   input.onchange = () => pick(input.files[0]);
@@ -462,7 +465,7 @@ async function runImport(file) {
       shop_id: globalState.activeShopId, name,
       code: iCode >= 0 ? (String(r[iCode] || '').trim() || null) : null,
       phone: phone || null,
-      email: iEmail >= 0 ? (String(r[iEmail] || '').trim() || null) : null,
+      email: isEmailEnabled() && iEmail >= 0 ? (String(r[iEmail] || '').trim() || null) : null,
       address: iAddr >= 0 ? (String(r[iAddr] || '').trim() || null) : null,
       created_at: now, updated_at: now,
     });

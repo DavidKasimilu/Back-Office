@@ -2,6 +2,7 @@ import { confirmDialog } from './components/Confirm.js';
 import { initTheme } from './theme.js';
 import { initNav, refreshNav } from './nav.js';
 import { loadShopFeatures, blockingFeature } from './components/featureGate.js';
+import { loadShopAddons } from './components/addons.js';
 import { Auth } from './auth.js';
 import { globalState } from './state.js';
 import { navigate } from './router.js';
@@ -53,6 +54,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       
       const activeShopId = globalState.activeShopId || sessionState.profile?.shop_id;
       loadShopFeatures();
+      // Email add-on: wait a moment for the answer so email features never flash on a business that has them off
+      await Promise.race([loadShopAddons().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
       if (activeShopId) {
         setupGlobalRealtime(activeShopId);
       }
@@ -205,8 +208,12 @@ window.addEventListener('qs:features-changed', () => {
   if (blockingFeature(window.location.hash || '#dashboard') || document.getElementById('app-viewport')?.querySelector('[data-feature-off]')) navigate();
 });
 
+// The developers switched Email on or off for this business: redraw the page that is open
+window.addEventListener('qs:addons-changed', () => { navigate(); });
+
 window.addEventListener('qs:shop-changed', (e) => {
   loadShopFeatures({ force: true });
+  loadShopAddons({ force: true });
   setupGlobalRealtime(e.detail?.shopId);
   try { DeviceTracker.pingHeartbeat(); } catch (err) { /* ignore */ }
   navigate();

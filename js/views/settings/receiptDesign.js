@@ -1,3 +1,4 @@
+import { isEmailEnabled } from '../../components/addons.js';
 import { supabase } from '../../supabaseClient.js';
 import { globalState } from '../../state.js';
 import { Modal } from '../../components/Modal.js';
@@ -381,7 +382,7 @@ export async function renderReceiptDesignerPane(target, ctx = {}) {
             <div class="rd-format-name"><input type="radio" name="rd-fmt" ${pick === f ? 'checked' : ''} /> ${f === 'standard' ? 'Standard' : 'Professional'}</div>
           </div>`).join('')}
       </div>
-      <label class="rd-attach"><input type="checkbox" id="rd-attach" ${attach ? 'checked' : ''} /> Attach PDF to the receipt email</label>
+      ${isEmailEnabled() ? `<label class="rd-attach"><input type="checkbox" id="rd-attach" ${attach ? 'checked' : ''} /> Attach PDF to the receipt email</label>` : ''}
       <div class="rd-dialog-actions">
         <button type="button" class="btn btn-outline" id="rd-fmt-cancel">Cancel</button>
         <button type="button" class="btn btn-primary" id="rd-fmt-save">Save</button>

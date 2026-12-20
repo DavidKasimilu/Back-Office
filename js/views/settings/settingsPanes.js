@@ -4,6 +4,7 @@ import { Modal } from '../../components/Modal.js';
 import { Toast } from '../../components/Toast.js';
 import { confirmDialog } from '../../components/Confirm.js';
 import { setSavedFeatures } from '../../components/featureGate.js';
+import { isEmailEnabled } from '../../components/addons.js';
 
 // =========================================================================
 // Settings pages made of rows: [icon] title + description ........ [switch] or [Manage] button
@@ -137,15 +138,15 @@ export function renderRestaurantSetup(target, ctx) {
 
 export function renderBusinessSettings(target, ctx) {
   renderRows(target, ctx, 'Business settings', [
-    { type: 'action', icon: 'receipt', title: 'Design receipt', desc: 'Logos, header and footer, items, totals and e-receipt format for printed receipts and receipt emails.',
+    { type: 'action', icon: 'receipt', title: 'Design receipt', desc: isEmailEnabled() ? 'Logos, header and footer, items, totals and e-receipt format for printed receipts and receipt emails.' : 'Logos, header and footer, items and totals for printed receipts.',
       button: { label: 'Set up', section: 'design-receipt' } },
     { type: 'action', icon: 'qr-code', title: 'Print QR code in receipt', desc: 'Add a QR code to printed receipts.',
       button: { label: 'Set up', section: 'qr-receipt' } },
     { type: 'action', icon: 'cog', title: 'Software setup', desc: 'POS preferences for this shop: auto-print, sounds, PIN per sale and low-stock default.',
       button: { label: 'Set up', section: 'software-setup' } },
-    { type: 'toggle', key: 'email_notifications', icon: 'bell', title: 'Email notification settings',
+    ...(isEmailEnabled() ? [{ type: 'toggle', key: 'email_notifications', icon: 'bell', title: 'Email notification settings',
       desc: 'Receive alerts for events like daily sales summary, user login/log out.',
-      button: { label: 'Set up', section: 'email-notifications' } },
+      button: { label: 'Set up', section: 'email-notifications' } }] : []),
     { type: 'toggle', key: 'addon_apps', icon: 'puzzle', title: 'Addon apps',
       desc: "Enable addons as it's necessary to streamline the business processes.", button: { label: 'Set up', section: 'addon-apps' } },
   ]);

@@ -17,7 +17,8 @@ All tables carry `shop_id`. Everyone in a shop can read its rows; only administr
 | Receipt design | `receipt_templates` | writes | `get_receipt_settings` | Live |
 | Taxes (VAT, levies) | `store_taxes` where `tax_type='tax'` | writes | not used | Saved (Phase 2/3) |
 | Charges | `store_taxes` where `tax_type='charge'`, `charge_settings` | writes | `charges.js` | Live |
-| Payment types | `store_payment_methods` | writes | not used (POS has cash / mobile money / card built in) | Saved (Phase 2) |
+| Payment types: accepted on POS devices | `store_settings.payment_methods` (`{cash, mpesa, card}` booleans, all on by default; at least one must stay on) | Settings > Payment types, switches at the top | `StoreSettings.enabledPayMethods()`: the payment screen and split screen only offer the methods left on; refreshed every 2 minutes, on reconnect and on return to the app | Live (migration `20261230`) |
+| Payment types: Till / Paybill details | `store_payment_methods` | writes | not used | Saved (Phase 2) |
 | Shift management, Open orders, Taxes/charges, Order types (switches) | `store_settings.features` (jsonb of booleans) | **hide the related pages and menu entries when saved OFF** (`components/featureGate.js`); a switch never saved keeps the page visible | fetched by `store-settings.js`, not acted on | Live in Back Office (Phase 2) |
 | Multipayment, Time clock, Credit note, KOT notes, Service areas, Manage currency, Email notifications, Addon apps (switches) | `store_settings.features` | only enable the Manage button on their Settings page | fetched, not acted on | Saved |
 | Embedded barcodes layout | `store_settings.features.embedded_barcodes_config` | writes, barcode generator reads | not used | Saved |
@@ -28,7 +29,8 @@ All tables carry `shop_id`. Everyone in a shop can read its rows; only administr
 | Cash drawer reasons | `drawer_reasons` | writes | not used (POS has its own cash in/out reasons) | Saved (Phase 2) |
 | Software setup | `store_settings.software_setup` | writes | Auto-print receipt (off = no auto print) and sync interval act; sound, PIN-per-sale, low-stock number not used yet | Partly live (Phase 3) |
 | Print QR code in receipt | `store_settings.qr_receipt_config` | writes + live preview | prints on POS receipts (ESC/POS and HTML), shows in BO receipt viewer, in emailed receipts | Live (Phase 3) |
-| Email notification settings | `store_settings.email_notifications_config` | writes + Send test email | n/a (edge function `notify-email` + schedule: daily summary, low stock, shift opened/closed) | Live (Phase 4) once deployed and scheduled |
+| Email notification settings | `store_settings.email_notifications_config` | writes + Send test email; page and menu row hidden when the Email add-on is off | n/a (edge function `notify-email` + schedule: daily summary, low stock, shift opened/closed; skips shops whose Email add-on is off) | Live (Phase 4) once deployed and scheduled |
+| Email add-on (on/off + price) | `platform_business_addons` (per business; no row = ON), price list in `platform_pricing.email_addon_price_month`; read with `shop_addons(shop)` | `components/addons.js` `isEmailEnabled()`: hides receipt emailing, email notifications, customer / supplier / debtor email fields and the receipt-email PDF option | `StoreSettings.addon('email')`: hides the email box on the receipt screen, Email in Share, "Send receipt", the customer email field and customer email on receipts | Live (migration `20261230`). Set in the Developer dashboard only. Sign-in emails (staff, owner) are never affected. |
 | Addon apps | `store_addons` | shows "Coming soon" | n/a | Not built (Phase 5) |
 | Subscription | `store_settings.subscription_*` | read-only display | n/a | Empty until the Developer dashboard writes it |
 | Store currency (POS Settings) | `shops.currency` | reads | reads/writes | Live |

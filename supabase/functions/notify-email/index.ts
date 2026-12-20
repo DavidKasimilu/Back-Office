@@ -96,6 +96,15 @@ async function targets(flag: string, onlyShop?: string): Promise<Target[]> {
   if (error) throw new Error(`store_settings: ${error.message}`);
   const on = (rows ?? []).filter((r: Row) => (flag === '*' || r.email_notifications_config?.[flag] === true) && validEmail(clean(r.email_notifications_config?.recipient_email)));
   if (!on.length) return [];
+  // shops whose business has the Email add-on switched off never get an email (if the function is missing, email stays on)
+  const allowed: Row[] = [];
+  for (const r of on) {
+    const { data: enabled, error: aErr } = await admin!.rpc('qs_email_enabled_for_shop', { p_shop: r.shop_id });
+    if (!aErr && enabled === false) continue;
+    allowed.push(r);
+  }
+  on.length = 0; on.push(...allowed);
+  if (!on.length) return [];
   const { data: shops } = await admin!.from('shops').select('id, name, currency').in('id', on.map((r: Row) => r.shop_id));
   const byId = new Map((shops ?? []).map((s: Row) => [s.id, s]));
   return on.filter((r: Row) => byId.has(r.shop_id)).map((r: Row) => ({
@@ -220,6 +229,8 @@ Deno.serve(async (req) => {
       if (!u?.user) return reply(req, { error: 'Please sign in again.' }, 401);
       const { data: ok } = await userClient.rpc('qs_can_manage_settings', { p_shop: shopId });
       if (ok !== true) return reply(req, { error: 'You are not allowed to change this store\'s settings.' }, 403);
+      const { data: addons, error: addonErr } = await userClient.rpc('shop_addons', { p_shop: shopId });
+      if (!addonErr && addons && addons.email === false) return reply(req, { error: 'Email is not enabled for this business.' }, 403);
       const [t] = await targets('*', shopId);
       if (!t) return reply(req, { error: 'Save a valid recipient email first, then send the test.' }, 400);
       // at most one test every 30 seconds per store

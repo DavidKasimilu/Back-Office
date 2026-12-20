@@ -692,6 +692,12 @@ Deno.serve(async (req) => {
     const { data: order } = await userClient.from('orders').select('*').eq('id', orderId).maybeSingle();
     if (!order) return reply(req, { error: 'Receipt not found. If this sale was made offline, try again after it syncs.' }, 404);
 
+    // The Email add-on can be switched off for a business by the developers. If the function is not there yet (SQL not run), email keeps working.
+    {
+      const { data: addons, error: addonErr } = await userClient.rpc('shop_addons', { p_shop: order.shop_id });
+      if (!addonErr && addons && addons.email === false) return reply(req, { error: 'Email is not enabled for this business.' }, 403);
+    }
+
     const [{ data: items }, { data: payments }] = await Promise.all([
       userClient.from('order_items').select('*').eq('order_id', orderId),
       userClient.from('payments').select('*').eq('order_id', orderId),

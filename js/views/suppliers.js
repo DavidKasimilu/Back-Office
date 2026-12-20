@@ -1,3 +1,4 @@
+import { isEmailEnabled } from '../components/addons.js';
 import { plural } from '../components/plural.js';
 import { confirmDialog } from '../components/Confirm.js';
 import { errorState, loadingState } from '../components/States.js';
@@ -60,7 +61,7 @@ export async function mount(container) {
         { label: 'Supplier / Vendor Name', key: 'name', render: (val) => `<strong>${val}</strong>` },
         { label: 'Contact Person', key: 'contact_person', render: (cp) => cp || '-' },
         { label: 'Phone Number', key: 'phone', render: (p) => p || '-' },
-        { label: 'Email Address', key: 'email', render: (e) => e || '-' },
+        ...(isEmailEnabled() ? [{ label: 'Email Address', key: 'email', render: (e) => e || '-' }] : []),
         { label: 'Physical Address', key: 'address', render: (a) => a || '-' },
         { label: 'Tax PIN / VAT #', key: 'tax_pin', render: (pin) => pin ? `<code>${pin}</code>` : '-' },
       ],
@@ -100,10 +101,10 @@ export async function mount(container) {
           </div>
 
           <div class="form-row row">
-            <div class="form-group grow">
+            ${isEmailEnabled() ? `<div class="form-group grow">
               <label>Email Address</label>
               <input type="email" name="email" value="${supplier?.email || ''}" placeholder="orders@supplier.com" />
-            </div>
+            </div>` : ''}
             <div class="form-group grow">
               <label>Tax PIN / KRA Registration</label>
               <input type="text" name="tax_pin" value="${supplier?.tax_pin || ''}" placeholder="P051234567X" />
@@ -124,7 +125,7 @@ export async function mount(container) {
           name: fd.name,
           contact_person: fd.contact_person || null,
           phone: fd.phone || null,
-          email: fd.email || null,
+          ...(isEmailEnabled() ? { email: fd.email || null } : {}),
           tax_pin: fd.tax_pin || null,
           address: fd.address || null,
           updated_at: new Date().toISOString(),

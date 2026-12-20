@@ -5,6 +5,7 @@
 // Download pdf and Copy Link.
 // Used by Sales Management (salesReports.js) and Shift Management (shifts.js) so there is one
 // place that implements this, instead of two copies that can drift apart.
+import { isEmailEnabled } from './addons.js';
 import { supabase } from '../supabaseClient.js';
 import { globalState } from '../state.js';
 import { scoped } from '../tenant.js';
@@ -111,7 +112,7 @@ export async function openReceiptDetail(orderId, opts = {}) {
       customer?.region && ['Customer region', customer.region],
       (customer?.postal_code || customer?.zip_code || customer?.zip) && ['Zip code / Postal code', customer.postal_code || customer.zip_code || customer.zip],
       customer?.phone && ['Customer phone', customer.phone],
-      customer?.email && ['Customer email', customer.email],
+      isEmailEnabled() && customer?.email && ['Customer email', customer.email],
       ['Employee', order.cashier?.full_name || '-'],
       ['Date', shortDate(order.created_at)],
       ['Time', clock(order.created_at)],
@@ -169,7 +170,7 @@ export async function openReceiptDetail(orderId, opts = {}) {
         <div class="rcpt2-to">
           <h4>Invoiced To</h4>
           <p>${esc(customerName)}</p>
-          ${[customer.address, customer.city, customer.region, customer.postal_code || customer.zip_code || customer.zip, customer.phone, customer.email]
+          ${[customer.address, customer.city, customer.region, customer.postal_code || customer.zip_code || customer.zip, customer.phone, isEmailEnabled() ? customer.email : '']
             .filter(Boolean).map((v) => `<p>${esc(v)}</p>`).join('')}
         </div>` : ''}
 
@@ -215,7 +216,7 @@ export async function openReceiptDetail(orderId, opts = {}) {
   kebabSlot.innerHTML = kebabHtml(order.id, [
     { act: 'print', label: 'Print', icon: 'printer' },
     ...(canDelete ? [{ act: 'delete', label: 'Delete', icon: 'trash-2', danger: true }] : []),
-    { act: 'email', label: 'Send email', icon: 'mail' },
+    ...(isEmailEnabled() ? [{ act: 'email', label: 'Send email', icon: 'mail' }] : []),
     { act: 'pdf', label: 'Download pdf', icon: 'file-down' },
     { act: 'link', label: 'Copy Link', icon: 'link' },
   ]);
